@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TCC | Revisão Sistemática com LLMs</title>
+
+  <style>
+    :root {
+      --bg: #fafaf9;
+      --text: #1c1c1c;
+      --muted: #6b6b6b;
+      --line: #e5e5e5;
+      --accent: #1f4d8f;
+      --max-width: 760px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+    }
+
+    .container {
+      width: min(var(--max-width), 100% - 32px);
+      margin: 0 auto;
+      padding: 60px 0;
+    }
+
+    h1 {
+      font-size: 2.4rem;
+      line-height: 1.2;
+      margin-bottom: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    h2 {
+      font-size: 1.1rem;
+      margin-top: 40px;
+      margin-bottom: 10px;
+      letter-spacing: -0.01em;
+    }
+
+    p {
+      margin: 0 0 14px;
+      color: var(--muted);
+    }
+
+    strong {
+      color: var(--text);
+    }
+
+    .meta {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+
+    .meta p {
+      margin: 4px 0;
+    }
+
+    ul {
+      padding-left: 18px;
+      color: var(--muted);
+    }
+
+    li {
+      margin-bottom: 8px;
+    }
+
+    .section {
+      margin-top: 32px;
+    }
+
+    footer {
+      margin-top: 60px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+      padding-top: 16px;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+
+    <h1>
+    Desenvolvimento de uma Plataforma Inteligente para Apoio à Revisão Sistemática de Artigos em 
+    Oncologia com Uso de LLMs, Agentes e Fine-Tuning    </h1>
+
+    <p>
+      Proposta de desenvolvimento de uma plataforma para apoiar a análise
+      sistemática de artigos científicos por meio de Inteligência Artificial,
+      explorando seu uso tanto no funcionamento da ferramenta quanto no processo
+      de desenvolvimento do sistema.
+    </p>
+
+    <div class="meta">
+      <p><strong>Universidade de São Paulo</strong></p>
+      <p><strong>Aluna:</strong> Thainara de Assis Goulart - thainaraassisgoulart@usp.br</p>
+      <p><strong>Orientador:</strong> Renato Vicente - rvicente@ime.usp.br</p>
+    </div>
+
+    <section class="section">
+      <h2>Contexto</h2>
+      <p>
+        Na prática médica baseada em evidências, especialmente na oncologia, a
+        tomada de decisão depende da análise criteriosa da literatura científica.
+        Médicos precisam avaliar um grande volume de artigos para verificar a
+        confiabilidade das evidências disponíveis sobre tratamentos.
+      </p>
+      <p>
+        Esse processo, conhecido como revisão sistemática, é rigoroso e
+        estruturado, mas também demorado e intensivo. A Inteligência Artificial
+        surge como uma ferramenta promissora para apoiar etapas desse fluxo,
+        especialmente em tarefas repetitivas, sem substituir o julgamento
+        especializado.
+      </p>
+    </section>
+
+    <section class="section">
+      <h2>Objetivo</h2>
+      <p>
+        Em colaboração com a Escola Paulista de Medicina da UNIFESP, o projeto tem como objetivo 
+        desenvolver uma plataforma para apoio à análise sistemática de artigos
+        científicos em oncologia, utilizando modelos de linguagem para auxiliar
+        na leitura, organização e interpretação de evidências.
+      </p>
+    </section>
+
+    <section class="section">
+      <h2>Escopo do trabalho</h2>
+      <ul>
+        <li>Receber e organizar artigos científicos em formato digital;</li>
+        <li>Processar o conteúdo dos artigos e permitir a análise orientada por perguntas clínicas ou critérios metodológicos;</li>
+        <li>Utilizar LLMs especializados ou um conjunto de agentes para produzir respostas estruturadas;</li>
+        <li>Exibir resultados de forma compreensível para os médicos;</li>
+        <li>Explorar abordagens como múltiplos modelos, prompting e fine-tuning.</li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>Uso de IA</h2>
+      <ul>
+        <li>
+          <strong>Na plataforma:</strong> apoio à leitura, extração e análise de artigos científicos.
+        </li>
+        <li>
+          <strong>No desenvolvimento:</strong> uso de modelos de linguagem no processo de engenharia de software.
+        </li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>Metodologia</h2>
+      <p>O trabalho será conduzido em etapas:</p>
+
+      <ul>
+        <li>
+          <strong>Entendimento do domínio:</strong>
+          Levantamento do processo atual de revisão sistemática com apoio dos especialistas da oncologia e medicina baseada em evidências.
+        </li>
+        <li>
+          <strong>Levantamento de requisitos:</strong>
+          Identificação das necessidades da plataforma, definição do escopo da prova de conceito e priorização das funcionalidades.
+        </li>
+        <li>
+          <strong>Projeto da solução:</strong>
+          Elaboração da arquitetura de software, definição dos fluxos principais e desenho dos componentes baseados em IA.
+        </li>
+        <li>
+          <strong>Implementação:</strong>
+          Desenvolvimento da plataforma e dos módulos necessários para ingestão, processamento e análise dos artigos.
+        </li>
+        <li>
+          <strong>Experimentação com IA:</strong>
+          Testes com diferentes abordagens, incluindo prompting, multiagentes e fine-tuning.
+        </li>
+        <li>
+          <strong>Validação inicial:</strong>
+          Discussão e validação com especialistas do domínio, considerando utilidade prática, limitações e oportunidades de melhoria.
+        </li>
+        <li>
+          <strong>Análise crítica:</strong>
+          Reflexão sobre benefícios, limitações, riscos e boas práticas no uso de IA tanto no produto desenvolvido quanto no processo de engenharia de software adotado.
+        </li>
+      </ul>
+    </section>
+
+    <section class="section">
+      <h2>Resultados esperados</h2>
+      <ul>
+        <li>Uma plataforma funcional em nível de prova de conceito;</li>
+        <li>Documentação técnica e arquitetural do sistema;</li>
+        <li>Análise comparativa de abordagens de IA utilizadas;</li>
+        <li>Discussão sobre o uso de IA e agentes no desenvolvimento de software;</li>
+        <li>Identificação de limitações e oportunidades futuras.</li>
+      </ul>
+    </section>
+
+    <footer>
+      <p>Página do TCC.</p>
+    </footer>
+
+  </main>
+</body>
+</html>
