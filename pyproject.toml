@@ -1,0 +1,59 @@
+[project]
+name = "rob"
+version = "0.1.0"
+description = "Plataforma de apoio à avaliação de risco de viés (Cochrane RoB 1.0)"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "jinja2",
+    "python-multipart",
+    "pydantic",
+]
+
+[project.optional-dependencies]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "pre-commit"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["rob*"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+# O ruff formata blocos de código Python dentro de Markdown. Nos documentos de
+# engenharia os trechos são ilustrativos e às vezes deliberadamente alinhados
+# para leitura — reformatá-los estragaria a explicação. Documentação fica fora.
+extend-exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # erros e avisos de estilo
+    "F",        # descuidos reais: import não usado, nome indefinido
+    "I",        # ordem dos imports
+    "UP",       # construções desatualizadas da linguagem
+    "B",        # armadilhas comuns (bugbear)
+    "SIM",      # simplificações óbvias
+    "RUF",      # regras próprias do ruff
+]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_unreachable = true
+show_error_codes = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false   # tests need no annotation on every function
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
