@@ -25,20 +25,19 @@ include = ["rob*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# O ruff formata blocos de código Python dentro de Markdown. Nos documentos de
-# engenharia os trechos são ilustrativos e às vezes deliberadamente alinhados
-# para leitura — reformatá-los estragaria a explicação. Documentação fica fora.
+# ruff formats Python inside Markdown, and the snippets in the design documents
+# are illustrative and aligned for reading. Documentation stays out.
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]
 select = [
-    "E", "W",   # erros e avisos de estilo
-    "F",        # descuidos reais: import não usado, nome indefinido
-    "I",        # ordem dos imports
-    "UP",       # construções desatualizadas da linguagem
-    "B",        # armadilhas comuns (bugbear)
-    "SIM",      # simplificações óbvias
-    "RUF",      # regras próprias do ruff
+    "E", "W",   # style errors and warnings
+    "F",        # real slips: unused import, undefined name
+    "I",        # import order
+    "UP",       # outdated language constructs
+    "B",        # common pitfalls (bugbear)
+    "SIM",      # obvious simplifications
+    "RUF",      # ruff's own rules
 ]
 
 # ---------------------------------------------------------------- mypy

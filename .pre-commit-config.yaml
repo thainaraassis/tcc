@@ -1,22 +1,22 @@
-# Roda as mesmas verificações da CI antes de cada commit, usando as versões
-# instaladas no ambiente virtual 
+# Runs the same checks as CI before each commit, using the versions installed in
+# the virtualenv, so local and CI cannot drift. Install once with: pre-commit install
 repos:
   - repo: local
     hooks:
       - id: ruff
-        name: ruff (estilo e descuidos)
+        name: ruff (lint)
         entry: ruff check --fix
         language: system
         types: [python]
 
       - id: ruff-format
-        name: ruff (formatação)
+        name: ruff (format)
         entry: ruff format
         language: system
         types: [python]
 
       - id: mypy
-        name: mypy (tipos, estrito)
+        name: mypy (strict)
         entry: mypy rob
         language: system
         pass_filenames: false

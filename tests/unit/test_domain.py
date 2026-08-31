@@ -29,23 +29,15 @@ def test_judgement_values_match_the_ground_truth():
 
 
 def test_labels_match_handbook_table_8_5_a():
-    """Checked against the Cochrane Handbook 5.1.0, table 8.5.a.
+    """Checked against the Cochrane Handbook 5.1.0."""
 
-    These came in wrong once from a secondary source: the reference project's
-    README says "Selective outcome reporting", while the instrument says only
-    "Selective reporting". This test exists so the correction is not lost.
-    """
     assert Domain.D6.label == "Relato seletivo"
     assert Domain.D7.bias == "outro viés"
     assert Domain.D1.bias == Domain.D2.bias == "viés de seleção"
 
 
 def test_unclear_is_a_judgement_not_missing_evidence():
-    """`unclear` is a decision about the study; absent evidence is about the text.
-
-    They are independent axes (RM-04): an `unclear` judgement can perfectly well
-    come with located evidence — the passage showing that the study is silent.
-    """
+    """`unclear` is a decision about the study; absent evidence is about the text."""
     citation = Citation(
         quote="The method of randomisation was not described by the authors.",
         start_char=100,

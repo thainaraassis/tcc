@@ -1,4 +1,4 @@
-"""RoB 1.0 concepts: domains, judgements and citations. 
+"""RoB 1.0 concepts: domains, judgements and citations.
 
 Domains and bias categories come from table 8.5.a of the Cochrane Handbook,
 version 5.1.0, chapter 8. The current edition dropped RoB 1.0.
