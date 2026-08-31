@@ -1,26 +1,23 @@
-# Ambiente
+# Environment
 .venv/
 __pycache__/
 *.py[cod]
 
-# Artefato da instalação em modo editável
+# Editable install artefact
 *.egg-info/
 
-# Caches de ferramenta
+# Tool caches
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
 .coverage
 htmlcov/
 
-# Dados
-dados/
+# Data
+data/
 
-# Material de referência de terceiros: consultado, não redistribuído
-cochrane-handbook-5.1.0.pdf
-
-# Segredos
+# Secrets
 .env
 
-# Sistema
+# System
 .DS_Store

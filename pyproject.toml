@@ -1,7 +1,7 @@
 [project]
 name = "rob"
 version = "0.1.0"
-description = "Plataforma de apoio à avaliação de risco de viés (Cochrane RoB 1.0)"
+description = "Platform supporting risk of bias assessment (Cochrane RoB 1.0)"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
@@ -25,8 +25,6 @@ include = ["rob*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# ruff formats Python inside Markdown, and the snippets in the design documents
-# are illustrative and aligned for reading. Documentation stays out.
 extend-exclude = ["*.md"]
 
 [tool.ruff.lint]

@@ -1,5 +1,5 @@
 # Runs the same checks as CI before each commit, using the versions installed in
-# the virtualenv, so local and CI cannot drift. Install once with: pre-commit install
+# the virtualenv, so local and CI cannot drift.
 repos:
   - repo: local
     hooks:
