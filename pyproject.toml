@@ -9,10 +9,13 @@ dependencies = [
     "jinja2",
     "python-multipart",
     "pydantic",
+    "openai",
+    "pyyaml",
+    "pymupdf",
 ]
 
 [project.optional-dependencies]
-dev = ["ruff", "mypy", "pytest", "pytest-cov", "pre-commit"]
+dev = ["ruff", "mypy", "pytest", "pytest-asyncio", "pre-commit", "types-pyyaml"]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -45,6 +48,7 @@ strict = true
 warn_unreachable = true
 show_error_codes = true
 pretty = true
+untyped_calls_exclude = ["pymupdf"]
 
 [[tool.mypy.overrides]]
 module = ["tests.*"]
@@ -54,3 +58,9 @@ disallow_untyped_defs = false   # tests need no annotation on every function
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
+asyncio_mode = "auto"
+filterwarnings = [
+    "ignore:builtin type Swig.*has no __module__ attribute:DeprecationWarning",
+    "ignore:builtin type swigvarlink has no __module__ attribute:DeprecationWarning",
+    "ignore:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+]
