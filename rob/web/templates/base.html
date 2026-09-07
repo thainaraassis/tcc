@@ -1,0 +1,38 @@
+{# The frame every screen shares: the band that carries the task, the sheet,
+   and the institutional signature. #}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Avaliação de risco de viés{% endblock %}</title>
+  <link rel="stylesheet" href="/static/system.css">
+</head>
+<body>
+
+<a class="skip" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="masthead">
+  <div class="masthead__start">Avaliação de risco de viés</div>
+  <div class="masthead__center">{% block masthead %}{% endblock %}</div>
+  <div class="masthead__end">
+    {% block masthead_end %}{% endblock %}
+  </div>
+</header>
+
+<main id="conteudo" class="sheet">
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <p class="footer__signature">
+    <span class="footer__label">Realização</span>
+    <img src="/static/marks/usp.png" alt="USP" height="24">
+    <img src="/static/marks/unifesp.png" alt="UNIFESP · Escola Paulista de Medicina" height="40">
+    <img src="/static/marks/telus.png" alt="TELUS" height="20">
+  </p>
+</footer>
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

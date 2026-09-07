@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h1 class="sheet__title">Envie seus artigos</h1>
+
+<p class="lead">
+  Envie os PDFs dos estudos já selecionados. Para cada artigo, o sistema procura no texto
+  os trechos sobre os sete domínios do RoB 1.0 e sugere um julgamento. 
+</p>
+
+{# The whole area is the label, so clicking anywhere in it opens the picker.#}
+<form method="post" enctype="multipart/form-data" action="/r/{{ review.token }}/">
+  <label class="dropzone" for="arquivos">
+    <span class="dropzone__prompt">Arraste os PDFs para cá</span>
+    <span class="dropzone__or">ou</span>
+    <span class="button button--primary">Escolher arquivos no computador</span>
+    <input class="dropzone__field" id="arquivos" name="files" type="file"
+           accept="application/pdf" multiple>
+    <span class="help">Somente PDF · até {{ max_batch }} artigos por vez · até 50 MB por arquivo</span>
+    <ul id="escolhidos" class="chosen"></ul>
+  </label>
+  <p id="contagem" class="visually-hidden" aria-live="polite"></p>
+  <p><button class="button button--primary" type="submit">Enviar</button></p>
+</form>
+
+{% endblock %}
+
+{% block scripts %}<script src="/static/upload.js"></script>{% endblock %}
