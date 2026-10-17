@@ -152,12 +152,22 @@ def enrol(
                     ArticleState.QUEUED,
                     document_id=document.id,
                 )
-            data.enqueue(
-                database,
-                TaskKind.EXTRACT if document is None else TaskKind.JUDGE,
-                review_id=review_id,
-                article_id=item.article_id,
-            )
+            if extractor == "mineru" and document is not None:
+                data.set_article_state(
+                    database,
+                    review_id,
+                    item.article_id,
+                    ArticleState.PARTIAL,
+                    document_id=document.id,
+                )
+            else:
+                data.enqueue(
+                    database,
+                    TaskKind.EXTRACT if document is None else TaskKind.JUDGE,
+                    review_id=review_id,
+                    article_id=item.article_id,
+                    extraction_version=extractor_version if extractor == "mineru" else None,
+                )
 
         accepted.append(
             Accepted(

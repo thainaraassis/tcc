@@ -25,7 +25,7 @@ def make_pdf(text: str = "Participants were blinded.") -> bytes:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    app = create_app(Settings(data_dir=tmp_path))
+    app = create_app(Settings(data_dir=tmp_path, extraction_enabled=False))
     with TestClient(app) as running:
         yield running
 
