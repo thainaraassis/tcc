@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 from rob import data, upload
 from rob.errors import MESSAGES
@@ -117,3 +117,39 @@ def _unknown_review(request: Request) -> HTMLResponse:
     response = _render(request, "unknown_review.html")
     response.status_code = 404
     return response
+
+
+def _article_access(
+    request: Request, token: str, article_id: int
+) -> tuple[data.Review, int | None]:
+    from fastapi import HTTPException
+
+    context = context_of(request)
+    review = data.find_review_by_token(context.database, token)
+    if review is None:
+        raise HTTPException(404, "Este endereço não existe.")
+    row = context.database.query_one(
+        "SELECT document_id FROM review_article WHERE review_id=? AND article_id=?",
+        (review.id, article_id),
+    )
+    if row is None:
+        raise HTTPException(404, "Artigo não encontrado.")
+    return review, row["document_id"]
+
+
+@router.get("/r/{token}/articles/{article_id}/pdf")
+async def original_pdf(request: Request, token: str, article_id: int) -> FileResponse:
+    _article_access(request, token, article_id)
+    context = context_of(request)
+    row = context.database.query_one("SELECT file_sha256 FROM article WHERE id=?", (article_id,))
+    assert row is not None
+    return FileResponse(context.store.path_for(row["file_sha256"]), media_type="application/pdf")
+
+
+@router.post("/r/{token}/articles/{article_id}/retry")
+async def retry_article(request: Request, token: str, article_id: int) -> RedirectResponse:
+    from rob.extraction.worker import retry
+
+    review, _ = _article_access(request, token, article_id)
+    retry(context_of(request).database, review.id, article_id)
+    return RedirectResponse(f"/r/{token}/", status_code=SEE_OTHER)

@@ -522,6 +522,7 @@ def enqueue(
     run_id: int | None = None,
     domains: frozenset[Domain] | None = None,
     priority: int = 100,
+    extraction_version: str | None = None,
 ) -> int:
     """Add one unit of work. Returns its id."""
     with database.write() as connection:
@@ -540,6 +541,10 @@ def enqueue(
                 now(),
             ),
         )
+        if extraction_version is not None:
+            connection.execute(
+                "INSERT INTO extraction_job VALUES (?,?)", (cursor.lastrowid, extraction_version)
+            )
     return int(cursor.lastrowid or 0)
 
 

@@ -24,6 +24,27 @@
   <p><button class="button button--primary" type="submit">Enviar</button></p>
 </form>
 
+{% if outcome and outcome.refused %}
+<ul role="alert">{% for item in outcome.refused %}<li>{{ item.original_name }}: {{ messages[item.code].title }} {{ messages[item.code].what_to_do }}</li>{% endfor %}</ul>
+{% endif %}
+{% if articles %}
+<h2>Seus artigos</h2>
+<p><a href="/r/{{ review.token }}/">Atualizar andamento</a>. A leitura pode levar vários minutos.</p>
+<ul aria-live="polite">
+{% for article in articles %}
+<li>{{ article.original_name }} —
+{% if article.document_id %}
+Leitura concluída. A avaliação de risco de viés ainda não está disponível.
+{% elif article.state == 'failed' %}
+{% if article.error_code == 'extraction_timeout' %}O tempo limite de leitura foi atingido.{% else %}Não foi possível concluir a leitura.{% endif %}
+<form method="post" action="/r/{{ review.token }}/articles/{{ article.article_id }}/retry"><button type="submit">Tentar novamente</button></form>
+{% elif article.state == 'extracting' %}Lendo o artigo.
+{% else %}Aguardando leitura.{% endif %}
+<a href="/r/{{ review.token }}/articles/{{ article.article_id }}/pdf" target="_blank" rel="noopener">Ver PDF original</a>
+</li>
+{% endfor %}
+</ul>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}<script src="/static/upload.js"></script>{% endblock %}
