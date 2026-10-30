@@ -665,11 +665,14 @@ def finish_run(database: Database, run_id: int, *, state: str = "done") -> None:
         connection.execute(
             "UPDATE run SET"
             "  state = ?, finished_at = ?,"
-            "  input_tokens  = (SELECT COALESCE(sum(input_tokens), 0)"
+            "  input_tokens  = (SELECT CASE WHEN count(*) > count(input_tokens) THEN NULL"
+            "                     ELSE COALESCE(sum(input_tokens), 0) END"
             "                     FROM llm_call WHERE run_id = run.id),"
-            "  output_tokens = (SELECT COALESCE(sum(output_tokens), 0)"
+            "  output_tokens = (SELECT CASE WHEN count(*) > count(output_tokens) THEN NULL"
+            "                     ELSE COALESCE(sum(output_tokens), 0) END"
             "                     FROM llm_call WHERE run_id = run.id),"
-            "  cost_usd      = (SELECT COALESCE(sum(cost_usd), 0)"
+            "  cost_usd      = (SELECT CASE WHEN count(*) > count(cost_usd) THEN NULL"
+            "                     ELSE COALESCE(sum(cost_usd), 0) END"
             "                     FROM llm_call WHERE run_id = run.id)"
             " WHERE id = ?",
             (state, now(), run_id),

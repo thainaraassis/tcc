@@ -127,7 +127,8 @@ def main() -> None:
                 save_json(args.output / "validation.json", results)
                 assert row["state"] == "partial", dict(row)
                 article_url = url + f"articles/{row['article_id']}"
-                assert client.get(article_url).status_code == 404
+                assert client.get(article_url).status_code == 200
+                assert "Sua decisão" in client.get(article_url).text
                 assert client.get(article_url + "/pdf").content == pdf
                 artifact = connection.execute(
                     "SELECT directory FROM extraction_artifact WHERE document_id=?",

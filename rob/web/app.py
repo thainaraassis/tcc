@@ -10,7 +10,7 @@ import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
@@ -21,6 +21,9 @@ from fastapi.templating import Jinja2Templates
 from rob import data
 from rob.data import Database
 from rob.extraction.artifacts import ADAPTER_VERSION, EXTRACTOR
+from rob.judgement.config import PromptConfig
+from rob.model.cache import CacheStore
+from rob.model.client import ModelClient, OpenRouterClient
 from rob.storage import PdfStore
 
 WEB_DIR: Final = Path(__file__).parent
@@ -42,6 +45,8 @@ class Settings:
     extraction_enabled: bool = True
     provider: str = "OpenRouter"
     model: str = "[modelo a definir]"
+    openrouter_api_key: str = field(default="", repr=False)
+    prompt_config: PromptConfig = field(default_factory=PromptConfig.for_model)
 
     def __post_init__(self) -> None:
         if self.extraction_enabled and (self.extractor, self.extractor_version) != (
@@ -71,6 +76,8 @@ class Settings:
         return cls(
             data_dir=Path(os.environ.get("ROB_DATA_DIR", "data")).resolve(),
             extraction_enabled=enabled,
+            openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", "").strip(),
+            prompt_config=PromptConfig.from_environment(),
         )
 
 
@@ -86,7 +93,9 @@ class Context:
         self.database.close()
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, model_client: ModelClient | None = None
+) -> FastAPI:
     """Build the application. Importing this module must not touch the disk."""
     resolved = settings or Settings.from_environment()
 
@@ -98,6 +107,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         lock = None
         worker = None
+        judgement_lock = None
+        judgement_worker = None
+        cache = None
+        live_client = None
         if resolved.extraction_enabled:
             lock = acquire_worker_lock(resolved.data_dir / "extractions")
         # A task left `running` by a crash would otherwise sit there forever:
@@ -117,9 +130,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             )
         app.state.context = context
+        app.state.judgement_enabled = bool(resolved.openrouter_api_key or model_client)
         try:
+            if app.state.judgement_enabled:
+                from rob.judgement.service import DirectService, recover
+
+                judgement_lock = acquire_worker_lock(resolved.data_dir / "judgements")
+                cache = CacheStore(resolved.data_dir / "cache.sqlite3")
+                if model_client is None:
+                    live_client = OpenRouterClient(
+                        resolved.openrouter_api_key,
+                        prices={resolved.prompt_config.model: resolved.prompt_config.price},
+                    )
+                client = model_client or live_client
+                assert client is not None
+                recover(context.database)
+                judgement_worker = asyncio.create_task(
+                    DirectService(context.database, client, cache).consume()
+                )
             yield
         finally:
+            if judgement_worker:
+                judgement_worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await judgement_worker
+            if live_client:
+                await live_client.close()
+            if cache:
+                cache.close()
+            if judgement_lock:
+                judgement_lock.close()
             if worker:
                 worker.cancel()
                 with suppress(asyncio.CancelledError):
@@ -135,4 +175,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from rob.web.routes import router
 
     app.include_router(router)
+    from rob.web.judgement_routes import router as judgement_router
+
+    app.include_router(judgement_router)
     return app
