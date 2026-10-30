@@ -218,7 +218,8 @@ async def test_web_pdf_access_without_extracted_text(tmp_path, package):
     db.close()
     with TestClient(create_app(Settings(data_dir=tmp_path, extraction_enabled=False))) as client:
         url = f"/r/{review.token}/articles/{article_id}"
-        assert client.get(url).status_code == 404
+        assert client.get(url).status_code == 200
+        assert "Sua decisão" in client.get(url).text
         page = client.get(f"/r/{review.token}/")
         assert "Ver PDF original" in page.text
         assert url + "/pdf" in page.text

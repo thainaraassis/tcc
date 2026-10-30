@@ -1,0 +1,27 @@
+# Token prices, in US dollars per million tokens, keyed by exact model id.
+#
+# This table is the FALLBACK. The cost written to the ledger comes from the
+# provider whenever it reports one (cost_source = "provider"); this table is
+# used otherwise (cost_source = "table"), and a model missing from here yields
+# cost_source = "unknown" rather than a silent zero.
+#
+# Adding an entry:
+#   <exact model id as the provider spells it>:
+#     input_usd_per_million:  <number>
+#     output_usd_per_million: <number>
+#     context_limit:          <tokens>
+#     checked_on:             <YYYY-MM-DD, when the figure was read from the
+#                              provider's price page — an unchecked figure in
+#                              the monograph is worse than no figure>
+#
+# Deliberately near-empty: the model for the experiments has not been chosen
+# yet (PROJETO.md), and inventing prices for models we may not use would put
+# unverified numbers where MS-06 reads them. Entries land when the model does.
+
+# Local inference through Ollama. Zero is not an estimate here: there is no
+# per-token charge, which is the whole point of RNF-43 as a fallback.
+ollama/local:
+  input_usd_per_million: 0.0
+  output_usd_per_million: 0.0
+  context_limit: 8192
+  checked_on: 2026-09-05

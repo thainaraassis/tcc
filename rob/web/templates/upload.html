@@ -34,7 +34,10 @@
 {% for article in articles %}
 <li>{{ article.original_name }} —
 {% if article.document_id %}
-Leitura concluída. A avaliação de risco de viés ainda não está disponível.
+{% if article.state == 'judging' %}Analisando o risco de viés.
+{% elif article.state == 'ready' %}Sugestões disponíveis para revisão.
+{% else %}Leitura concluída.{% endif %}
+<a href="/r/{{ review.token }}/articles/{{ article.article_id }}">Avaliar artigo</a>
 {% elif article.state == 'failed' %}
 {% if article.error_code == 'extraction_timeout' %}O tempo limite de leitura foi atingido.{% else %}Não foi possível concluir a leitura.{% endif %}
 <form method="post" action="/r/{{ review.token }}/articles/{{ article.article_id }}/retry"><button type="submit">Tentar novamente</button></form>

@@ -658,3 +658,38 @@ summary:hover { color: var(--forest-deep); }
   .list__item { grid-template-columns: 1fr; row-gap: var(--s1); }
   .button + .button { margin-left: 0; margin-top: var(--s2); }
 }
+
+/* Human review: evidence before suggestion; decisions retain equal visual weight. */
+.judgement-domain {
+  border-top: 1px solid var(--rule);
+  padding-block: 1.5rem;
+  margin-top: 1.5rem;
+}
+.judgement-domain blockquote {
+  margin-inline: 0;
+  padding: 1rem;
+  background: var(--recessed);
+  border-left: 3px solid var(--forest);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.judgement-domain textarea,
+#scope {
+  width: 100%;
+  max-width: 48rem;
+  box-sizing: border-box;
+  font: inherit;
+}
+.judgement-domain select,
+.judgement-domain button {
+  font: inherit;
+  margin-block: .3rem;
+  padding: .4rem .7rem;
+}
+.evidence-page {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+}
+button:disabled { opacity: .6; cursor: not-allowed; }
