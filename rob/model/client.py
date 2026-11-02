@@ -50,16 +50,45 @@ class ImageAttachment:
 
 
 @dataclass(frozen=True, slots=True)
+class ToolCall:
+    """A provider request to a named local tool; arguments remain untrusted JSON."""
+
+    id: str
+    name: str
+    arguments: str
+
+    def as_payload(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "type": "function",
+            "function": {"name": self.name, "arguments": self.arguments},
+        }
+
+
+@dataclass(frozen=True, slots=True)
 class Message:
     """Text and optional local images, sent together in one API message."""
 
     role: str
     content: str
     images: tuple[ImageAttachment, ...] = ()
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: str | None = None
+    reasoning_details: tuple[dict[str, Any], ...] = ()
+
+    def _tool_fields(self) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if self.tool_calls:
+            result["tool_calls"] = [call.as_payload() for call in self.tool_calls]
+        if self.tool_call_id is not None:
+            result["tool_call_id"] = self.tool_call_id
+        if self.reasoning_details:
+            result["reasoning_details"] = list(self.reasoning_details)
+        return result
 
     def as_payload(self) -> dict[str, Any]:
         if not self.images:
-            return {"role": self.role, "content": self.content}
+            return {"role": self.role, "content": self.content, **self._tool_fields()}
         parts: list[dict[str, Any]] = [{"type": "text", "text": self.content}]
         for attachment in self.images:
             parts.append({"type": "text", "text": f"image_id: {attachment.id}"})
@@ -72,13 +101,14 @@ class Message:
                     },
                 }
             )
-        return {"role": self.role, "content": parts}
+        return {"role": self.role, "content": parts, **self._tool_fields()}
 
     def as_record(self) -> dict[str, Any]:
         """Keep requests auditable without copying binary data into each ledger row."""
         record: dict[str, Any] = {"role": self.role, "content": self.content}
         if self.images:
             record["images"] = [image.metadata() for image in self.images]
+        record.update(self._tool_fields())
         return record
 
 
@@ -95,10 +125,12 @@ class Parameters:
     extra_body: Mapping[str, Any] | None = None
     # Local accounting only; never forwarded to the provider.
     price_override: Price | None = None
+    tools: tuple[dict[str, Any], ...] = ()
+    tool_choice: str | Mapping[str, Any] | None = None
 
     def canonical(self) -> dict[str, Any]:
         """The stable dict that goes into the cache key."""
-        result = {
+        result: dict[str, Any] = {
             "model": self.model,
             "temperature": self.temperature,
             "top_p": self.top_p,
@@ -111,6 +143,10 @@ class Parameters:
         }
         if self.price_override is not None:
             result["price_override"] = asdict(self.price_override)
+        if self.tools:
+            result["tools"] = list(self.tools)
+        if self.tool_choice is not None:
+            result["tool_choice"] = self.tool_choice
         return result
 
 
@@ -130,6 +166,11 @@ class ModelResponse:
     generation_id: str | None = None
     upstream_provider: str | None = None
     usage: Mapping[str, Any] | None = None
+    # Preserve inline provider failures for local diagnosis without exposing them in the UI.
+    provider_error: Mapping[str, Any] | None = None
+    native_finish_reason: str | None = None
+    tool_calls: tuple[ToolCall, ...] = ()
+    reasoning_details: tuple[dict[str, Any], ...] = ()
 
     def as_cached(self) -> ModelResponse:
         """Preserve generation metadata, but record no new charge or API latency."""
@@ -221,6 +262,8 @@ class OpenRouterClient:
             ("seed", params.seed),
             ("response_format", params.response_format),
             ("extra_body", params.extra_body),
+            ("tools", list(params.tools) if params.tools else None),
+            ("tool_choice", params.tool_choice),
         ):
             if value is not None:
                 request[name] = value
@@ -274,6 +317,7 @@ class OpenRouterClient:
         if getattr(completion, "error", None) or not completion.choices:
             raise ModelError("Resposta de erro recebida do serviço.", charge_unknown=True)
         choice = completion.choices[0]
+        raw_error = getattr(choice, "error", None)
 
         return ModelResponse(
             text=completion.choices[0].message.content or "",
@@ -293,6 +337,20 @@ class OpenRouterClient:
             generation_id=completion.id,
             upstream_provider=getattr(completion, "provider", None),
             usage=usage.model_dump() if usage else None,
+            provider_error=(
+                dict(raw_error)
+                if isinstance(raw_error, Mapping)
+                else {"message": str(raw_error)}
+                if raw_error is not None
+                else None
+            ),
+            native_finish_reason=getattr(choice, "native_finish_reason", None),
+            tool_calls=tuple(
+                ToolCall(call.id, call.function.name, call.function.arguments)
+                for call in (choice.message.tool_calls or [])
+                if call.type == "function"
+            ),
+            reasoning_details=tuple(getattr(choice.message, "reasoning_details", None) or []),
         )
 
     async def close(self) -> None:
@@ -365,6 +423,10 @@ class RecordedClient:
                 generation_id=raw.get("generation_id"),
                 upstream_provider=raw.get("upstream_provider"),
                 usage=raw.get("usage"),
+                provider_error=raw.get("provider_error"),
+                native_finish_reason=raw.get("native_finish_reason"),
+                tool_calls=tuple(ToolCall(**call) for call in raw.get("tool_calls", [])),
+                reasoning_details=tuple(raw.get("reasoning_details", [])),
             )
         return cls(recordings)
 

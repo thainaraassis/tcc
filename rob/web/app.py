@@ -133,7 +133,7 @@ def create_app(
         app.state.judgement_enabled = bool(resolved.openrouter_api_key or model_client)
         try:
             if app.state.judgement_enabled:
-                from rob.judgement.service import DirectService, recover
+                from rob.judgement.service import JudgementService, recover
 
                 judgement_lock = acquire_worker_lock(resolved.data_dir / "judgements")
                 cache = CacheStore(resolved.data_dir / "cache.sqlite3")
@@ -146,7 +146,7 @@ def create_app(
                 assert client is not None
                 recover(context.database)
                 judgement_worker = asyncio.create_task(
-                    DirectService(context.database, client, cache).consume()
+                    JudgementService(context.database, client, cache).consume()
                 )
             yield
         finally:

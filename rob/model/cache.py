@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from rob.data import now
-from rob.model.client import Message, ModelClient, ModelResponse, Parameters
+from rob.model.client import Message, ModelClient, ModelResponse, Parameters, ToolCall
 from rob.model.cost import CostSource
 
 CACHE_SCHEMA: Final = """
@@ -100,6 +100,10 @@ class CacheStore:
             generation_id=raw.get("generation_id"),
             upstream_provider=raw.get("upstream_provider"),
             usage=raw.get("usage"),
+            provider_error=raw.get("provider_error"),
+            native_finish_reason=raw.get("native_finish_reason"),
+            tool_calls=tuple(ToolCall(**call) for call in raw.get("tool_calls", [])),
+            reasoning_details=tuple(raw.get("reasoning_details", [])),
         )
 
     def put(self, key: str, response: ModelResponse, created_at: str) -> None:

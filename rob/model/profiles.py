@@ -49,6 +49,9 @@ class ModelProfile(BaseModel):
     json_mode: bool
     # Absent in historical snapshots: retain their original JSON-object requests.
     structured_outputs: bool = False
+    tool_calling: bool = False
+    # Request opaque continuity metadata only for profiles that require it.
+    tool_reasoning_continuity: bool = False
     reasoning_mode: Literal["omit", "tokens", "effort"]
     reasoning_tokens: Annotated[int, Field(ge=0)] | None
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None

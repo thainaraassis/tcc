@@ -1,4 +1,4 @@
-"""Prepare or explicitly run one direct judgement, without a separate inference path."""
+"""Prepare or explicitly run a judgement through the shared execution service."""
 
 import argparse
 import asyncio
@@ -14,7 +14,9 @@ from rob.extraction.worker import acquire_worker_lock
 from rob.judgement.config import PromptConfig
 from rob.judgement.input import load_input
 from rob.judgement.prompt import instruction, messages, prompt_hash
-from rob.judgement.service import DirectService, budget, enqueue, recover
+from rob.judgement.service import JudgementService, budget, canonical_strategy, enqueue, recover
+from rob.judgement.single_agent import parameters as single_agent_parameters
+from rob.judgement.single_agent_tools import SingleAgentPolicy, tool_schemas
 from rob.model.budget import token_bound
 from rob.model.cache import CacheStore
 from rob.model.client import OpenRouterClient
@@ -22,8 +24,15 @@ from rob.model.client import OpenRouterClient
 
 async def run(args: argparse.Namespace) -> int:
     prompt_text = args.prompt_file.read_text(encoding="utf-8") if args.prompt_file else None
-    system_instruction = instruction(prompt_text)
+    is_single_agent = args.strategy == "single_agent"
+    if is_single_agent and args.cost_cap_usd is None:
+        raise ValueError("Informe --cost-cap-usd para definir o teto desta execução do agente.")
+    policy = SingleAgentPolicy(cost_cap_usd=args.cost_cap_usd) if is_single_agent else None
+    system_instruction = instruction(prompt_text, single_agent=is_single_agent)
     config = PromptConfig.from_environment()
+    params = (
+        single_agent_parameters(config, tool_schemas()) if is_single_agent else config.parameters()
+    )
     directory = Path(os.environ.get("ROB_DATA_DIR", "data")).resolve()
     db = data.open_database(directory / "app.sqlite3")
     lock = None
@@ -41,15 +50,24 @@ async def run(args: argparse.Namespace) -> int:
             raise ValueError("Artigo sem extração nesta revisão.")
         article = load_input(db, document_id)
         bound = token_bound(
-            messages(article, args.scope, list(Domain), system_instruction=system_instruction),
+            messages(
+                article,
+                args.scope,
+                list(Domain),
+                system_instruction=system_instruction,
+            ),
             config.images,
-            response_format=config.parameters().response_format,
+            response_format=params.response_format,
+            tools=params.tools,
+            tool_choice=params.tool_choice,
         )
         print(
             json.dumps(
                 {
                     "modo": "execução" if args.execute else "preparação sem chamada de API",
                     "modelo": config.model,
+                    "estratégia": args.strategy,
+                    "limites_agente": policy.model_dump() if policy else None,
                     "provedor": config.endpoint,
                     "perfil": config.profile_version,
                     "prompt_sha256": prompt_hash(system_instruction),
@@ -96,10 +114,12 @@ async def run(args: argparse.Namespace) -> int:
             repetition=args.repetition,
             experiment=args.experiment,
             corpus_version=args.corpus_version,
+            strategy=args.strategy,
+            single_agent_policy=policy,
         )
         cache = CacheStore(directory / "cache.sqlite3")
         client = OpenRouterClient(key, prices={config.model: config.price})
-        service = DirectService(db, client, cache)
+        service = JudgementService(db, client, cache)
         await service.process_one()
         task = db.query_one("SELECT * FROM task WHERE id=?", (task_id,))
         assert task is not None
@@ -127,12 +147,20 @@ async def run(args: argparse.Namespace) -> int:
 
 def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Preparar ou executar julgamento RoB 1 por prompt."
+        description="Preparar ou executar julgamento RoB 1 por prompt ou agente."
     )
     parser.add_argument("--env-file", default=".env", help="Arquivo local de configuração.")
     parser.add_argument("--review", required=True, help="Token da revisão, presente na URL.")
     parser.add_argument("--article", required=True, type=int, help="Identificador do artigo.")
     parser.add_argument("--scope", default="", help="Desfecho e momento, se conhecidos.")
+    parser.add_argument(
+        "--strategy", type=canonical_strategy, choices=["direct", "single_agent"], default="direct"
+    )
+    parser.add_argument(
+        "--cost-cap-usd",
+        type=float,
+        help="Teto por execução, obrigatório para o agente, dentro do saldo global.",
+    )
     parser.add_argument(
         "--repetition", type=int, choices=[0, 1, 2], default=0, required=experimental
     )
