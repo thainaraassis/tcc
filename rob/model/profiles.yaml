@@ -1,5 +1,5 @@
 google/gemini-2.5-flash:
-  profile_version: gemini-flash-schema-shape-2026-10-25
+  profile_version: gemini-flash-tools-2026-11-01
   endpoint: google-ai-studio
   context_limit: 1000000
   # Local retry ceiling, not a claim about the provider's maximum output.
@@ -10,6 +10,8 @@ google/gemini-2.5-flash:
   temperature: 0.0
   json_mode: true
   structured_outputs: true
+  tool_calling: true
+  tool_reasoning_continuity: false
   reasoning_mode: tokens
   reasoning_tokens: 1024
   reasoning_effort: null

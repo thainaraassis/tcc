@@ -34,6 +34,8 @@ def token_bound(
     images: ImagePolicy,
     *,
     response_format: Mapping[str, Any] | None = None,
+    tools: tuple[dict[str, Any], ...] = (),
+    tool_choice: str | Mapping[str, Any] | None = None,
 ) -> int:
     """Reserve for text and images; base64 transport bytes are not text tokens."""
     # The API schema is transmitted separately, even if also described in the prompt.
@@ -42,8 +44,19 @@ def token_bound(
         if response_format
         else 0
     )
-    wire_size = format_size + sum(
-        len(json.dumps(m.content, ensure_ascii=False).encode("utf-8")) + 1024 for m in items
+    if tools:
+        format_size += len(json.dumps(tools, ensure_ascii=False).encode("utf-8"))
+    if tool_choice is not None:
+        format_size += len(json.dumps(tool_choice, ensure_ascii=False).encode("utf-8"))
+    tool_size = sum(
+        len(json.dumps(m._tool_fields(), ensure_ascii=False).encode("utf-8"))
+        for m in items
+        if m._tool_fields()
+    )
+    wire_size = (
+        format_size
+        + tool_size
+        + sum(len(json.dumps(m.content, ensure_ascii=False).encode("utf-8")) + 1024 for m in items)
     )
     wire_size += sum(4 * ((len(image.data) + 2) // 3) + 256 for m in items for image in m.images)
     if wire_size > 18 * 1024 * 1024:
@@ -52,5 +65,6 @@ def token_bound(
         sum(len(m.content.encode("utf-8")) + 128 for m in items)
         + 1024
         + format_size
+        + tool_size
         + sum(image_token_bound(image, images) for m in items for image in m.images)
     )

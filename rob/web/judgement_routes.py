@@ -42,7 +42,9 @@ async def show_article(request: Request, token: str, article_id: int) -> HTMLRes
         suggestions[entry["domain"]] = entry
     job = db.query_one(
         "SELECT j.*,t.state task_state FROM prompt_job j JOIN task t ON t.id=j.task_id "
-        "WHERE t.review_id=? AND t.article_id=? ORDER BY t.id DESC LIMIT 1",
+        "JOIN run r ON r.id=t.run_id "
+        "WHERE t.review_id=? AND t.article_id=? AND r.kind='platform' "
+        "ORDER BY t.id DESC LIMIT 1",
         (review.id, article_id),
     )
     decisions = data.find_human_decisions(db, review.id, article_id)
