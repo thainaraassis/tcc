@@ -1,4 +1,4 @@
-"""Shared execution, accounting and publication for prompt and bounded single-agent runs.
+"""Shared execution, accounting and publication for prompt and bounded agent runs.
 
 Every network attempt is journalled before dispatch. Unknown charges block further
 paid work until reconciled; neither a restart nor a new review resets the budget.
@@ -8,16 +8,19 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from dataclasses import asdict
 from typing import Any
 
 from rob import data
 from rob.domain import Domain
+from rob.judgement import multi_agent_budget
 from rob.judgement.config import PromptConfig
 from rob.judgement.contracts import Answer
-from rob.judgement.images import locate_image
-from rob.judgement.input import ArticleInput, load_input, locate
+from rob.judgement.input import ArticleInput, load_input
+from rob.judgement.multi_agent_contracts import MultiAgentCallContext, MultiAgentPolicy
 from rob.judgement.prompt import instruction, messages, prompt_hash
+from rob.judgement.publication import insert_answer
 from rob.judgement.single_agent_tools import SingleAgentPolicy, tool_schemas
 from rob.model.budget import token_bound
 from rob.model.cache import CacheStore, cache_key, canonical_json
@@ -38,7 +41,7 @@ def canonical_strategy(strategy: str) -> str:
     """Read historical names while writing explicit names for new executions."""
     if strategy == "agent":
         return "single_agent"
-    if strategy not in {"direct", "single_agent"}:
+    if strategy not in {"direct", "single_agent", "multi_agent"}:
         raise ValueError("Estratégia de análise desconhecida ou ainda não implementada.")
     return strategy
 
@@ -57,14 +60,43 @@ def enqueue(
     corpus_version: str | None = None,
     strategy: str = "direct",
     single_agent_policy: SingleAgentPolicy | None = None,
+    multi_agent_policy: MultiAgentPolicy | None = None,
+    adjudicator_prompt: str | None = None,
 ) -> int:
     strategy = canonical_strategy(strategy)
+    if strategy == "multi_agent":
+        if not experiment or not corpus_version or multi_agent_policy is None:
+            raise ValueError("O multiagente exige experimento dev e política explícita de limites.")
+        if single_agent_policy is not None or set(domains or list(Domain)) != set(Domain):
+            raise ValueError("O multiagente exige sete domínios e sua própria política de limites.")
+        from rob.judgement.multi_agent_prepare import enqueue as enqueue_multi_agent
+
+        return enqueue_multi_agent(
+            database,
+            review_id,
+            article_id,
+            config,
+            policy=multi_agent_policy,
+            corpus_version=corpus_version,
+            prompt_text=prompt_text,
+            adjudicator_prompt=adjudicator_prompt,
+            scope=scope,
+            repetition=repetition,
+        )
+    if multi_agent_policy is not None or adjudicator_prompt is not None:
+        raise ValueError("Política e instruções de adjudicação exigem a estratégia multi_agent.")
     if strategy == "single_agent" and (single_agent_policy is None or not config.tool_calling):
         raise ValueError("O agente exige um teto por execução e um perfil com ferramentas.")
     if strategy == "direct" and single_agent_policy is not None:
         raise ValueError("Limites de agente não se aplicam ao prompt direto.")
     if single_agent_policy is not None and not single_agent_policy.is_current:
         raise ValueError("Novas análises exigem Markdown completo e checagem antes da entrega.")
+    if (
+        single_agent_policy is not None
+        and single_agent_policy.version == "single-agent-checked-v5"
+        and not experiment
+    ):
+        raise ValueError("A política v5 exige uma execução experimental.")
     if (
         single_agent_policy is not None
         and single_agent_policy.max_input_tokens is None
@@ -220,13 +252,17 @@ def enqueue(
     return task_id
 
 
-def claim(database: data.Database) -> dict[str, Any] | None:
+def claim(database: data.Database, *, task_id: int | None = None) -> dict[str, Any] | None:
     with database.write() as connection:
         row = connection.execute(
             "UPDATE task SET state='running',started_at=?,attempts=attempts+1 WHERE id="
             "(SELECT t.id FROM task t JOIN prompt_job j ON j.task_id=t.id "
-            "WHERE t.state='pending' ORDER BY t.id LIMIT 1) RETURNING *",
-            (data.now(),),
+            "WHERE t.state='pending' AND (? IS NULL OR t.id=?) "
+            "AND (NOT EXISTS (SELECT 1 FROM run r WHERE r.id=t.run_id "
+            "AND r.strategy='multi_agent') OR EXISTS "
+            "(SELECT 1 FROM multi_agent_job m WHERE m.task_id=t.id)) "
+            "ORDER BY t.id LIMIT 1) RETURNING *",
+            (data.now(), task_id, task_id),
         ).fetchone()
         if row is None:
             return None
@@ -253,6 +289,18 @@ def recover(database: data.Database) -> None:
             "SELECT t.* FROM task t JOIN prompt_job j ON j.task_id=t.id WHERE t.state='running'"
         ).fetchall()
         for row in rows:
+            if connection.execute(
+                "SELECT 1 FROM multi_agent_job WHERE task_id=?", (row["id"],)
+            ).fetchone():
+                from rob.judgement.multi_agent_store import stop_in_transaction
+
+                stop_in_transaction(
+                    connection,
+                    row["id"],
+                    "Análise interrompida; confira o custo antes de repetir.",
+                    interrupted=True,
+                )
+                continue
             connection.execute(
                 "UPDATE single_agent_job SET checkpoint_json="
                 "json_set(checkpoint_json,'$.status','interrupted') WHERE task_id=?",
@@ -282,6 +330,15 @@ def recover(database: data.Database) -> None:
                     row["run_id"],
                 ),
             )
+
+
+def cancel_multi_agent(
+    database: data.Database, review_id: int, article_id: int, task_id: int
+) -> None:
+    """Persist cancellation for the identified experimental execution."""
+    from rob.judgement.multi_agent_store import cancel
+
+    cancel(database, review_id, article_id, task_id)
 
 
 def cancel_single_agent(
@@ -339,7 +396,15 @@ class JudgementService:
         attempt: int,
         *,
         coverage: dict[str, Any] | None = None,
+        participant: MultiAgentCallContext | None = None,
     ) -> tuple[ModelResponse, str]:
+        strategy = self.db.scalar("SELECT strategy FROM run WHERE id=?", (job["run_id"],))
+        if (strategy == "multi_agent") != (participant is not None):
+            raise ValueError("A chamada multiagente exige identificação explícita do participante.")
+        if strategy in {"single_agent", "agent"} and coverage is None:
+            raise ValueError("A chamada do agente exige cobertura registrada.")
+        if strategy == "direct" and coverage is not None:
+            raise ValueError("Cobertura de agente não se aplica ao prompt direto.")
         bound = token_bound(
             items,
             config.images,
@@ -356,9 +421,23 @@ class JudgementService:
         )
         cached = None if coverage is not None or experimental else self.cache.get(key)
         reservation = 0.0 if cached else config.price.cost(bound, params.max_tokens or 0) * 1.10
+        available = None
         with self.db.write() as connection:
             account = budget(self.db)
-            if coverage is not None:
+            if participant is not None:
+                available = multi_agent_budget.authorize_call(
+                    connection,
+                    participant,
+                    job,
+                    config,
+                    params,
+                    domains,
+                    attempt,
+                    coverage,
+                    bound,
+                    reservation,
+                )
+            elif strategy in {"single_agent", "agent"}:
                 single_agent = connection.execute(
                     "SELECT * FROM single_agent_job WHERE task_id=?", (job["id"],)
                 ).fetchone()
@@ -394,8 +473,8 @@ class JudgementService:
             cursor = connection.execute(
                 "INSERT INTO llm_call (run_id,document_id,domains,cache_key,cache_hit,attempt,"
                 "text_strategy,original_chars,sent_chars,sent_ranges,created_at,request_json,"
-                "accounting_state,budget_charge,coverage_json) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?)",
+                "accounting_state,budget_charge,coverage_json,multi_agent_participant_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?)",
                 (
                     job["run_id"],
                     job["document_id"],
@@ -426,11 +505,25 @@ class JudgementService:
                     canonical_json({**coverage, "input_token_bound": bound})
                     if coverage is not None
                     else None,
+                    participant.participant_id if participant is not None else None,
                 ),
             )
             call_id = cursor.lastrowid
+            if participant is not None:
+                assert call_id is not None
+                multi_agent_budget.record_call(connection, participant, call_id, attempt)
         try:
-            response = cached.as_cached() if cached else await self.client.complete(items, params)
+            if available is not None:
+                async with asyncio.timeout(available.seconds):
+                    response = await self.client.complete(items, params)
+                if response.cost_usd is not None and (
+                    not math.isfinite(response.cost_usd) or response.cost_usd < 0
+                ):
+                    raise ValueError("O provedor retornou um custo inválido; confira a cobrança.")
+            else:
+                response = (
+                    cached.as_cached() if cached else await self.client.complete(items, params)
+                )
         except BaseException as exc:
             unknown = not isinstance(exc, ModelError) or exc.charge_unknown
             with self.db.write() as connection:
@@ -465,10 +558,19 @@ class JudgementService:
                     call_id,
                 ),
             )
+        if participant is not None:
+            # Account first, even when cancellation/deadline/cost overrun arrived in flight.
+            with self.db.write() as connection:
+                multi_agent_budget.allowance(connection, participant)
+                account = budget(self.db)
+                if account["uncertain"]:
+                    raise ValueError("Há cobrança desconhecida; confira antes de continuar.")
+                if account["charged"] > account["cap"]:
+                    raise ValueError("O custo registrado excedeu o teto global.")
         return response, key
 
-    async def process_one(self) -> bool:
-        job = claim(self.db)
+    async def process_one(self, *, task_id: int | None = None) -> bool:
+        job = claim(self.db, task_id=task_id)
         if job is None:
             return False
         try:
@@ -498,10 +600,16 @@ class JudgementService:
             from rob.judgement.direct import evaluate as evaluate_direct
 
             await evaluate_direct(self, job)
+        elif strategy == "multi_agent":
+            from rob.judgement.multi_agent import evaluate as evaluate_multi_agent
+
+            await evaluate_multi_agent(self, job["id"])
         else:
             raise ValueError("Estratégia de análise desconhecida.")
 
     def publish(self, job: dict[str, Any], article: ArticleInput, answer: Answer) -> None:
+        if self.db.scalar("SELECT strategy FROM run WHERE id=?", (job["run_id"],)) == "multi_agent":
+            raise ValueError("A execução multiagente exige publicação do pacote adjudicado.")
         with self.db.write() as connection:
             # Partial retries inherit only matching input, prompt, scope and configuration.
             previous = connection.execute(
@@ -545,46 +653,7 @@ class JudgementService:
                         "WHERE machine_judgement_id=?",
                         (cursor.lastrowid, old["id"]),
                     )
-            for assessment in answer.assessments:
-                evidence = [locate(article, c.segment_id, c.quote) for c in assessment.citations]
-                primary = next((e for e in evidence if e["located"]), None)
-                location = primary["locations"][0] if primary else {}
-                evidence.extend(
-                    locate_image(article.images, v.image_id, v.observation)
-                    for v in assessment.visual_evidence
-                )
-                cursor = connection.execute(
-                    "INSERT INTO machine_judgement "
-                    "(run_id,document_id,domain,judgement,justification,"
-                    "quote,evidence_located,similarity,match,start_char,end_char,page,created_at,"
-                    "missing_information) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (
-                        job["run_id"],
-                        job["document_id"],
-                        str(assessment.domain),
-                        str(assessment.judgement),
-                        assessment.justification,
-                        primary["quote"]
-                        if primary
-                        else (evidence[0]["quote"] if evidence else None),
-                        int(primary is not None),
-                        1.0 if primary else 0.0,
-                        "exact" if primary else "absent",
-                        location.get("start"),
-                        location.get("end"),
-                        location.get("page"),
-                        data.now(),
-                        json.dumps(assessment.missing_information),
-                    ),
-                )
-                connection.executemany(
-                    "INSERT INTO prompt_evidence (machine_judgement_id,ordinal,evidence_json) "
-                    "VALUES (?,?,?)",
-                    [
-                        (cursor.lastrowid, i, json.dumps(e, ensure_ascii=False))
-                        for i, e in enumerate(evidence)
-                    ],
-                )
+            insert_answer(connection, job["run_id"], job["document_id"], article, answer)
             count = connection.execute(
                 "SELECT count(*) FROM machine_judgement WHERE run_id=?",
                 (job["run_id"],),
@@ -602,6 +671,11 @@ class JudgementService:
         data.finish_run(self.db, job["run_id"], state="done" if count == 7 else "partial")
 
     def fail(self, job: dict[str, Any], detail: str) -> None:
+        if self.db.scalar("SELECT 1 FROM multi_agent_job WHERE task_id=?", (job["id"],)):
+            from rob.judgement.multi_agent_store import stop
+
+            stop(self.db, job["id"], detail)
+            return
         cancelled = self.db.scalar(
             "SELECT cancel_requested FROM single_agent_job WHERE task_id=?", (job["id"],)
         )

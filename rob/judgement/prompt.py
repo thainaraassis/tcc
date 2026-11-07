@@ -23,27 +23,7 @@ def instruction(text: str | None = None, *, single_agent: bool = False) -> str:
     if not text.strip():
         raise ValueError("As instruções de julgamento não podem estar vazias.")
     if single_agent:
-        text = (
-            text.replace(
-                "Return only JSON conforming to the supplied schema.",
-                "Prepare a complete draft with check_assessment, "
-                "then confirm its hash with submit_assessment.",
-            )
-            .replace(
-                "Do not request tools or supplement study facts with memories of other documents.",
-                "Use only the supplied tools; do not supplement study facts with other documents.",
-            )
-            .replace(
-                "Always include all six fields: domain, citations, visual_evidence, judgement,",
-                "For each domain key, include all five fields: "
-                "citations, visual_evidence, judgement,",
-            )
-            .replace(
-                "has all six fields.",
-                "has all five fields. The domain is the top-level key, "
-                "not a field within its value.",
-            )
-        )
+        text = agent_rubric(text)
         text += "\n" + (PROMPTS / "single_agent.txt").read_text(encoding="utf-8")
         return text + (
             "\nTool argument contracts: follow the supplied function definitions. "
@@ -51,6 +31,30 @@ def instruction(text: str | None = None, *, single_agent: bool = False) -> str:
             "submit_assessment takes only assessment_sha256 from the last cleared report."
         )
     return text + "\nResponse JSON schema:\n" + json.dumps(response_schema(), ensure_ascii=False)
+
+
+def agent_rubric(text: str) -> str:
+    """Adapt delivery wording without changing the shared clinical criteria."""
+    text = (
+        text.replace(
+            "Return only JSON conforming to the supplied schema.",
+            "Prepare a complete draft with check_assessment, "
+            "then confirm its hash with submit_assessment.",
+        )
+        .replace(
+            "Do not request tools or supplement study facts with memories of other documents.",
+            "Use only the supplied tools; do not supplement study facts with other documents.",
+        )
+        .replace(
+            "Always include all six fields: domain, citations, visual_evidence, judgement,",
+            "For each domain key, include all five fields: citations, visual_evidence, judgement,",
+        )
+        .replace(
+            "has all six fields.",
+            "has all five fields. The domain is the top-level key, not a field within its value.",
+        )
+    )
+    return text
 
 
 def prompt_hash(text: str) -> str:

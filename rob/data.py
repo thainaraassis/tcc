@@ -559,7 +559,9 @@ def claim_next_task(database: Database) -> Task | None:
         row = connection.execute(
             "UPDATE task SET state = ?, started_at = ?, attempts = attempts + 1"
             " WHERE id = ("
-            "   SELECT id FROM task WHERE state = ? ORDER BY priority, id LIMIT 1"
+            "   SELECT id FROM task WHERE state = ? AND NOT EXISTS"
+            "   (SELECT 1 FROM run WHERE run.id=task.run_id AND strategy='multi_agent')"
+            "   ORDER BY priority, id LIMIT 1"
             " )"
             " RETURNING *",
             (str(TaskState.RUNNING), now(), str(TaskState.PENDING)),
@@ -600,7 +602,8 @@ def requeue_stale_running_tasks(database: Database) -> int:
     """
     with database.write() as connection:
         connection.execute(
-            "UPDATE task SET state = ?, started_at = NULL WHERE state = ?",
+            "UPDATE task SET state = ?, started_at = NULL WHERE state = ? AND NOT EXISTS"
+            " (SELECT 1 FROM run WHERE run.id=task.run_id AND strategy='multi_agent')",
             (str(TaskState.PENDING), str(TaskState.RUNNING)),
         )
         requeued: int = connection.execute("SELECT changes()").fetchone()[0]
@@ -662,21 +665,28 @@ def create_run(
 def finish_run(database: Database, run_id: int, *, state: str = "done") -> None:
     """Close a run and fold the call ledger into its totals."""
     with database.write() as connection:
-        connection.execute(
-            "UPDATE run SET"
-            "  state = ?, finished_at = ?,"
-            "  input_tokens  = (SELECT CASE WHEN count(*) > count(input_tokens) THEN NULL"
-            "                     ELSE COALESCE(sum(input_tokens), 0) END"
-            "                     FROM llm_call WHERE run_id = run.id),"
-            "  output_tokens = (SELECT CASE WHEN count(*) > count(output_tokens) THEN NULL"
-            "                     ELSE COALESCE(sum(output_tokens), 0) END"
-            "                     FROM llm_call WHERE run_id = run.id),"
-            "  cost_usd      = (SELECT CASE WHEN count(*) > count(cost_usd) THEN NULL"
-            "                     ELSE COALESCE(sum(cost_usd), 0) END"
-            "                     FROM llm_call WHERE run_id = run.id)"
-            " WHERE id = ?",
-            (state, now(), run_id),
-        )
+        finish_run_in_transaction(connection, run_id, state=state)
+
+
+def finish_run_in_transaction(
+    connection: sqlite3.Connection, run_id: int, *, state: str = "done"
+) -> None:
+    """Fold the existing ledger into totals without opening a nested transaction."""
+    connection.execute(
+        "UPDATE run SET"
+        "  state = ?, finished_at = ?,"
+        "  input_tokens  = (SELECT CASE WHEN count(*) > count(input_tokens) THEN NULL"
+        "                     ELSE COALESCE(sum(input_tokens), 0) END"
+        "                     FROM llm_call WHERE run_id = run.id),"
+        "  output_tokens = (SELECT CASE WHEN count(*) > count(output_tokens) THEN NULL"
+        "                     ELSE COALESCE(sum(output_tokens), 0) END"
+        "                     FROM llm_call WHERE run_id = run.id),"
+        "  cost_usd      = (SELECT CASE WHEN count(*) > count(cost_usd) THEN NULL"
+        "                     ELSE COALESCE(sum(cost_usd), 0) END"
+        "                     FROM llm_call WHERE run_id = run.id)"
+        " WHERE id = ?",
+        (state, now(), run_id),
+    )
 
 
 def reserve_cost(database: Database, run_id: int, amount_usd: float) -> bool:
