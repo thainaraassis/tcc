@@ -348,7 +348,7 @@ async def test_single_agent_repeats_are_independent_even_for_identical_repetitio
     assert db.scalar("SELECT count(*) FROM llm_call") == 10
 
 
-async def test_schema_5_upgrade_preserves_legacy_single_agent_job(seeded):
+async def test_schema_5_upgrade_preserves_legacy_single_agent_job(seeded, tmp_path):
     db, _, _, _, cache = seeded
     task, _, answer, sid = setup_single_agent(seeded)
     saved = dict(db.query_one("SELECT * FROM single_agent_job WHERE task_id=?", (task,)))
@@ -372,8 +372,14 @@ async def test_schema_5_upgrade_preserves_legacy_single_agent_job(seeded):
         con.execute("DROP INDEX single_agent_event_task")
         con.execute("CREATE INDEX agent_event_task ON agent_event(task_id,id)")
         con.execute("PRAGMA user_version=5")
-    assert data.migrate(db) == 6
-    assert data.migrate(db) == 6
+    # This fixture reconstructs only the legacy names. Later additive migrations
+    # are already present, so exercise just the real 5 -> 6 migration here.
+    upgrade = tmp_path / "upgrade-to-six"
+    upgrade.mkdir()
+    migration = next(path for version, path in data.migrations() if version == 6)
+    (upgrade / migration.name).write_bytes(migration.read_bytes())
+    assert data.migrate(db, upgrade) == 6
+    assert data.migrate(db, upgrade) == 6
     assert db.scalar("SELECT policy_json FROM single_agent_job") == policy_json
     assert db.scalar("SELECT payload_json FROM single_agent_event") == '{"mode":"agent_tools"}'
     assert db.query("PRAGMA foreign_key_check") == []
@@ -409,7 +415,7 @@ def test_new_runs_and_cli_use_explicit_single_agent_name(seeded):
         ["--review", "fixture", "--article", "1", "--strategy", "agent"]
     )
     assert args.strategy == "single_agent"
-    with pytest.raises(ValueError, match="não implementada"):
+    with pytest.raises(ValueError, match="experimento dev e política explícita"):
         enqueue(db, review.id, article_id, PromptConfig.for_model(), strategy="multi_agent")
     with pytest.raises(ValueError, match="Markdown completo"):
         enqueue(
@@ -1402,3 +1408,98 @@ def test_agent_prompt_advertises_domain_keys_and_digest_without_changing_direct_
     assert "Always include all six fields: domain" not in agent
     assert "REQUIRED TOP-LEVEL OBJECT KEYS" in agent
     assert "Response JSON schema:" in direct and "Always include all six fields: domain" in direct
+
+
+@pytest.mark.parametrize(
+    "version,limit,valid",
+    [
+        ("single-agent-checked-v4", 600000, True),
+        ("single-agent-checked-v4", 600001, False),
+        ("single-agent-checked-v3", 1800000, False),
+        ("single-agent-checked-v5", 1800000, True),
+        ("single-agent-checked-v5", 1800001, False),
+        ("single-agent-checked-v5", None, False),
+    ],
+)
+def test_explicit_v5_input_budget_preserves_older_policy_limits(version, limit, valid):
+    if valid:
+        policy = SingleAgentPolicy(version=version, cost_cap_usd=0.3, max_input_tokens=limit)
+        assert policy.is_current and policy.requires_review and policy.full_markdown
+    else:
+        with pytest.raises(ValidationError):
+            SingleAgentPolicy(version=version, cost_cap_usd=0.3, max_input_tokens=limit)
+    default = SingleAgentPolicy(cost_cap_usd=0.3)
+    assert default.version == "single-agent-checked-v4" and default.max_input_tokens == 600000
+
+
+async def test_explicit_v5_budget_runs_checked_flow_only_in_development(seeded):
+    db, _, _, _, cache = seeded
+    policy = SingleAgentPolicy(
+        version="single-agent-checked-v5", max_input_tokens=1800000, cost_cap_usd=0.3
+    )
+    with pytest.raises(ValueError, match="experimental"):
+        setup_single_agent(seeded, single_agent_policy=policy)
+    assert db.scalar("SELECT count(*) FROM task WHERE kind='judge'") == 0
+    with db.write() as con:
+        con.execute("UPDATE article SET study_id='fixture'")
+        con.execute("INSERT INTO corpus_split VALUES ('fixture','fixture','dev')")
+    task, _, answer, _ = setup_single_agent(
+        seeded, single_agent_policy=policy, experiment=True, corpus_version="fixture"
+    )
+    client = SingleAgentClient(
+        [
+            replace(tool_reply("check_assessment", answer, "check"), input_tokens=600001),
+            tool_reply("submit_assessment", answer, "submit"),
+        ]
+    )
+    await JudgementService(db, client, cache).process_one()
+    assert db.scalar("SELECT state FROM task WHERE id=?", (task,)) == "done"
+    assert len(client.calls) == 2
+    assert db.scalar("SELECT count(*) FROM machine_judgement") == 7
+    assert json.loads(db.scalar("SELECT policy_json FROM single_agent_job")) == policy.model_dump()
+
+
+@pytest.mark.parametrize("problem", [None, "duplicate", "cost_mismatch", "wrong_strategy"])
+async def test_cli_explicit_single_policy_validated_before_any_dispatch(
+    seeded, tmp_path, monkeypatch, capsys, problem
+):
+    from rob.cli import judge
+
+    db, review, article_id, _, _ = seeded
+    monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(judge, "OpenRouterClient", lambda *a, **kw: pytest.fail("No network"))
+    policy = SingleAgentPolicy(
+        version="single-agent-checked-v5", max_input_tokens=1800000, cost_cap_usd=0.3
+    )
+    path = tmp_path / "single-policy.json"
+    path.write_text(policy.model_dump_json())
+    if problem == "duplicate":
+        path.write_text('{"cost_cap_usd":0.3,"cost_cap_usd":0.4}')
+    prompt = tmp_path / "clinical.txt"
+    prompt.write_text("Synthetic instructions.")
+    args = judge.argument_parser(experimental=True).parse_args(
+        [
+            f"--review={review.token}",
+            "--article",
+            str(article_id),
+            "--strategy",
+            "direct" if problem == "wrong_strategy" else "single_agent",
+            "--prompt-file",
+            str(prompt),
+            "--corpus-version",
+            "fixture",
+            "--repetition",
+            "0",
+            "--single-agent-policy-file",
+            str(path),
+        ]
+        + (["--cost-cap-usd", "0.2"] if problem == "cost_mismatch" else [])
+    )
+    if problem:
+        with pytest.raises(ValueError):
+            await judge.run(args)
+    else:
+        assert await judge.run(args) == 0
+        assert json.loads(capsys.readouterr().out)["limites_agente"] == policy.model_dump()
+    assert db.scalar("SELECT count(*) FROM prompt_job") == 0
+    assert db.scalar("SELECT count(*) FROM llm_call") == 0

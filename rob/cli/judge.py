@@ -13,6 +13,9 @@ from rob.domain import Domain
 from rob.extraction.worker import acquire_worker_lock
 from rob.judgement.config import PromptConfig
 from rob.judgement.input import load_input
+from rob.judgement.multi_agent_contracts import MultiAgentPolicy
+from rob.judgement.multi_agent_prepare import prepare as prepare_multi_agent
+from rob.judgement.multi_agent_review import _parse
 from rob.judgement.prompt import instruction, messages, prompt_hash
 from rob.judgement.service import JudgementService, budget, canonical_strategy, enqueue, recover
 from rob.judgement.single_agent import parameters as single_agent_parameters
@@ -25,9 +28,43 @@ from rob.model.client import OpenRouterClient
 async def run(args: argparse.Namespace) -> int:
     prompt_text = args.prompt_file.read_text(encoding="utf-8") if args.prompt_file else None
     is_single_agent = args.strategy == "single_agent"
-    if is_single_agent and args.cost_cap_usd is None:
+    is_multi_agent = args.strategy == "multi_agent"
+    policy_file = getattr(args, "multi_agent_policy_file", None)
+    single_policy_file = getattr(args, "single_agent_policy_file", None)
+    if single_policy_file and (not is_single_agent or not args.experiment):
+        raise ValueError("O arquivo de política single agent exige experimento single_agent.")
+    adjudicator_file = getattr(args, "adjudicator_prompt_file", None)
+    if not is_multi_agent and (policy_file or adjudicator_file):
+        raise ValueError("Os arquivos multiagentes exigem --strategy multi_agent.")
+    if is_multi_agent and (not args.experiment or policy_file is None):
+        raise ValueError("O multiagente exige modo experimental e --multi-agent-policy-file.")
+    multi_policy = (
+        MultiAgentPolicy.model_validate(_parse(policy_file.read_text(encoding="utf-8")))
+        if policy_file
+        else None
+    )
+    if (
+        multi_policy
+        and args.cost_cap_usd is not None
+        and args.cost_cap_usd != multi_policy.cost_cap_usd
+    ):
+        raise ValueError("--cost-cap-usd deve coincidir com o teto da política multiagente.")
+    adjudicator_prompt = adjudicator_file.read_text(encoding="utf-8") if adjudicator_file else None
+    if is_single_agent and args.cost_cap_usd is None and single_policy_file is None:
         raise ValueError("Informe --cost-cap-usd para definir o teto desta execução do agente.")
-    policy = SingleAgentPolicy(cost_cap_usd=args.cost_cap_usd) if is_single_agent else None
+    policy = (
+        SingleAgentPolicy.model_validate(_parse(single_policy_file.read_text(encoding="utf-8")))
+        if single_policy_file
+        else SingleAgentPolicy(cost_cap_usd=args.cost_cap_usd)
+        if is_single_agent
+        else None
+    )
+    if (
+        single_policy_file
+        and args.cost_cap_usd is not None
+        and (policy is None or policy.cost_cap_usd != args.cost_cap_usd)
+    ):
+        raise ValueError("--cost-cap-usd deve coincidir com a política single agent JSON.")
     system_instruction = instruction(prompt_text, single_agent=is_single_agent)
     config = PromptConfig.from_environment()
     params = (
@@ -42,53 +79,86 @@ async def run(args: argparse.Namespace) -> int:
         review = data.find_review_by_token(db, args.review)
         if review is None:
             raise ValueError("Revisão não encontrada.")
-        document_id = db.scalar(
-            "SELECT document_id FROM review_article WHERE review_id=? AND article_id=?",
-            (review.id, args.article),
-        )
-        if document_id is None:
-            raise ValueError("Artigo sem extração nesta revisão.")
-        article = load_input(db, document_id)
-        bound = token_bound(
-            messages(
-                article,
-                args.scope,
-                list(Domain),
-                system_instruction=system_instruction,
-            ),
-            config.images,
-            response_format=params.response_format,
-            tools=params.tools,
-            tool_choice=params.tool_choice,
-        )
-        print(
-            json.dumps(
-                {
-                    "modo": "execução" if args.execute else "preparação sem chamada de API",
-                    "modelo": config.model,
-                    "estratégia": args.strategy,
-                    "limites_agente": policy.model_dump() if policy else None,
-                    "provedor": config.endpoint,
-                    "perfil": config.profile_version,
-                    "prompt_sha256": prompt_hash(system_instruction),
-                    "configuração": config.snapshot(),
-                    "markdown_sha256": article.markdown_sha256,
-                    "imagens_anexadas": len(article.images),
-                    "bytes_imagens": sum(image.size for image in article.images),
-                    "limite_conservador_tokens_entrada": bound,
-                    "cabe_no_contexto": bound + config.max_tokens <= config.context_limit,
-                    "reserva_estimada_usd_por_tentativa": config.price.cost(
-                        bound, config.max_tokens
-                    )
-                    * 1.1,
-                    "orçamento": budget(db),
-                },
-                ensure_ascii=False,
-                indent=2,
+        if multi_policy:
+            prepared = prepare_multi_agent(
+                db,
+                review.id,
+                args.article,
+                config,
+                policy=multi_policy,
+                corpus_version=args.corpus_version,
+                prompt_text=prompt_text,
+                adjudicator_prompt=adjudicator_prompt,
+                scope=args.scope,
+                repetition=args.repetition,
             )
-        )
+            print(
+                json.dumps(
+                    {
+                        "modo": "execução" if args.execute else "preparação sem chamada de API",
+                        **prepared.manifest(),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+        else:
+            document_id = db.scalar(
+                "SELECT document_id FROM review_article WHERE review_id=? AND article_id=?",
+                (review.id, args.article),
+            )
+            if document_id is None:
+                raise ValueError("Artigo sem extração nesta revisão.")
+            article = load_input(db, document_id)
+            bound = token_bound(
+                messages(
+                    article,
+                    args.scope,
+                    list(Domain),
+                    system_instruction=system_instruction,
+                ),
+                config.images,
+                response_format=params.response_format,
+                tools=params.tools,
+                tool_choice=params.tool_choice,
+            )
+            print(
+                json.dumps(
+                    {
+                        "modo": "execução" if args.execute else "preparação sem chamada de API",
+                        "modelo": config.model,
+                        "estratégia": args.strategy,
+                        "limites_agente": policy.model_dump() if policy else None,
+                        "provedor": config.endpoint,
+                        "perfil": config.profile_version,
+                        "prompt_sha256": prompt_hash(system_instruction),
+                        "configuração": config.snapshot(),
+                        "markdown_sha256": article.markdown_sha256,
+                        "imagens_anexadas": len(article.images),
+                        "bytes_imagens": sum(image.size for image in article.images),
+                        "limite_conservador_tokens_entrada": bound,
+                        "cabe_no_contexto": bound + config.max_tokens <= config.context_limit,
+                        "reserva_estimada_usd_por_tentativa": config.price.cost(
+                            bound, config.max_tokens
+                        )
+                        * 1.1,
+                        "orçamento": budget(db),
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
         if not args.execute:
             return 0
+        if multi_policy:
+            account = budget(db)
+            initial = prepared.manifest()["estimativas_iniciais"]["reviewer"][
+                "reserva_usd_sem_histórico_ou_candidatas"
+            ]
+            if account["uncertain"] or account["charged"] + initial > account["cap"]:
+                raise ValueError(
+                    "Há cobrança incerta ou saldo insuficiente; nenhuma tarefa foi criada."
+                )
         key = os.environ.get("OPENROUTER_API_KEY", "").strip()
         if not key:
             raise ValueError("Configure OPENROUTER_API_KEY antes de executar.")
@@ -104,6 +174,10 @@ async def run(args: argparse.Namespace) -> int:
             raise ValueError(
                 "Há outras análises na fila. Retome pela plataforma antes de usar a CLI."
             )
+        # Initialize local resources before enqueue: setup failure must leave no paid work.
+        cache = CacheStore(directory / "cache.sqlite3")
+        client = OpenRouterClient(key, prices={config.model: config.price})
+        service = JudgementService(db, client, cache)
         task_id = enqueue(
             db,
             review.id,
@@ -116,11 +190,10 @@ async def run(args: argparse.Namespace) -> int:
             corpus_version=args.corpus_version,
             strategy=args.strategy,
             single_agent_policy=policy,
+            multi_agent_policy=multi_policy,
+            adjudicator_prompt=adjudicator_prompt,
         )
-        cache = CacheStore(directory / "cache.sqlite3")
-        client = OpenRouterClient(key, prices={config.model: config.price})
-        service = JudgementService(db, client, cache)
-        await service.process_one()
+        await service.process_one(task_id=task_id)
         task = db.query_one("SELECT * FROM task WHERE id=?", (task_id,))
         assert task is not None
         print(
@@ -154,28 +227,55 @@ def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
     parser.add_argument("--article", required=True, type=int, help="Identificador do artigo.")
     parser.add_argument("--scope", default="", help="Desfecho e momento, se conhecidos.")
     parser.add_argument(
-        "--strategy", type=canonical_strategy, choices=["direct", "single_agent"], default="direct"
+        "--strategy",
+        type=canonical_strategy,
+        choices=["direct", "single_agent", "multi_agent"]
+        if experimental
+        else ["direct", "single_agent"],
+        default="direct",
     )
     parser.add_argument(
         "--cost-cap-usd",
         type=float,
-        help="Teto por execução, obrigatório para o agente, dentro do saldo global.",
+        help="Teto do single agent; no multiagente, deve coincidir com a política JSON.",
     )
     parser.add_argument(
         "--repetition", type=int, choices=[0, 1, 2], default=0, required=experimental
     )
-    parser.set_defaults(experiment=experimental, corpus_version=None, prompt_file=None)
+    parser.set_defaults(
+        experiment=experimental,
+        corpus_version=None,
+        prompt_file=None,
+        multi_agent_policy_file=None,
+        single_agent_policy_file=None,
+        adjudicator_prompt_file=None,
+    )
     if experimental:
-        parser.description = "Preparar ou executar um prompt experimental no conjunto dev."
+        parser.description = "Preparar ou executar julgamentos experimentais no conjunto dev."
         parser.add_argument(
             "--prompt-file",
             type=Path,
             required=True,
-            help="Arquivo de instruções experimentais completas.",
+            help="Instruções clínicas experimentais; base comum dos participantes no multiagente.",
         )
         parser.add_argument("--corpus-version", required=True)
+        parser.add_argument(
+            "--single-agent-policy-file",
+            type=Path,
+            help="Política JSON explícita do single agent experimental, incluindo teto financeiro.",
+        )
+        parser.add_argument(
+            "--multi-agent-policy-file",
+            type=Path,
+            help="Política JSON obrigatória para multi_agent, com tetos explícitos.",
+        )
+        parser.add_argument(
+            "--adjudicator-prompt-file",
+            type=Path,
+            help="Instrução operacional alternativa do adjudicador em desenvolvimento.",
+        )
     parser.add_argument(
-        "--execute", action="store_true", help="Enviar chamada paga. Sem isso, apenas prepara."
+        "--execute", action="store_true", help="Executar chamadas pagas. Sem isso, apenas prepara."
     )
     return parser
 

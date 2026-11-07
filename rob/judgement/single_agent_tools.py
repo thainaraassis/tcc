@@ -7,7 +7,7 @@ import re
 import sqlite3
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from rob.domain import Domain
 from rob.judgement.contracts import CitationOutput, api_response_schema
@@ -48,6 +48,7 @@ class SingleAgentPolicy(Arguments):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)
     # Preserve reading immutable policies saved before the explicit strategy name.
     version: Literal[
+        "single-agent-checked-v5",
         "single-agent-checked-v4",
         "single-agent-checked-v3",
         "single-agent-checked-v2",
@@ -61,13 +62,23 @@ class SingleAgentPolicy(Arguments):
     max_tools: Annotated[int, Field(ge=3, le=12)] = 12
     max_repairs: Annotated[int, Field(ge=1, le=2)] = 2
     # None explicitly disables only the cumulative input cap for development pilots.
-    max_input_tokens: Annotated[int, Field(gt=0, le=600000)] | None = 600000
+    max_input_tokens: Annotated[int, Field(gt=0, le=1800000)] | None = 600000
     max_seconds: Annotated[float, Field(gt=0, le=600)] = 600.0
     cost_cap_usd: Annotated[float, Field(gt=0, le=15)]
+
+    @model_validator(mode="after")
+    def validate_input_limit_version(self) -> SingleAgentPolicy:
+        if self.version == "single-agent-checked-v5":
+            if self.max_input_tokens is None:
+                raise ValueError("A política v5 exige um limite acumulado finito de tokens.")
+        elif self.max_input_tokens is not None and self.max_input_tokens > 600000:
+            raise ValueError("Limites acima de 600000 tokens exigem a política explícita v5.")
+        return self
 
     @property
     def full_markdown(self) -> bool:
         return self.version in {
+            "single-agent-checked-v5",
             "single-agent-full-v1",
             "single-agent-checked-v1",
             "single-agent-checked-v2",
@@ -78,6 +89,7 @@ class SingleAgentPolicy(Arguments):
     @property
     def requires_review(self) -> bool:
         return self.version in {
+            "single-agent-checked-v5",
             "single-agent-checked-v1",
             "single-agent-checked-v2",
             "single-agent-checked-v4",
@@ -86,7 +98,7 @@ class SingleAgentPolicy(Arguments):
 
     @property
     def is_current(self) -> bool:
-        return self.version == "single-agent-checked-v4"
+        return self.version in {"single-agent-checked-v4", "single-agent-checked-v5"}
 
 
 DESCRIPTIONS = {
