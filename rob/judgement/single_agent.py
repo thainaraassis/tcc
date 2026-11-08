@@ -259,23 +259,17 @@ async def evaluate(service: JudgementService, job: dict[str, Any]) -> None:
                     Message(
                         "user",
                         (
-                            f"Call {next_step} alone with all seven domains. No prose. "
+                            "Call submit_assessment alone using ONLY assessment_sha256 "
+                            "from the last cleared report. Do not resend the domains."
+                            if checked_digest
+                            else "Call check_assessment alone with all seven domains. "
                             "Do not invent evidence."
-                        ),
+                        )
+                        + " No prose.",
                     )
                 )
+                record(service, job, "repair", {"next_tool": next_step}, checkpoint("repairing"))
                 continue
-            is_submission = len(batch) == 1 and batch[0].name in {
-                "check_assessment",
-                "submit_assessment",
-            }
-            if (len(batch) > batch_limit and not is_submission) or invocations + len(
-                batch
-            ) > policy.max_tools:
-                raise ValueError(
-                    "O limite de ferramentas foi excedido; nenhuma consulta deste "
-                    "lote foi executada."
-                )
             ids = [call.id for call in batch]
             if (
                 any(not ident or len(ident) > 200 for ident in ids)
@@ -290,8 +284,62 @@ async def evaluate(service: JudgementService, job: dict[str, Any]) -> None:
                 any(call.name in {"check_assessment", "submit_assessment"} for call in batch)
                 and len(batch) != 1
             ):
+                # Reject the whole batch and revoke clearance, even when repair cannot fit.
+                checked_digest = None
+                checked_answer = None
+                last_review = None
+                repairable = (
+                    repairs < policy.max_repairs
+                    and policy.max_calls - calls >= 2
+                    and policy.max_tools - invocations >= len(batch) + 2
+                )
+                if repairable:
+                    invocations += len(batch)
+                    repairs += 1
+                    force_final = True
+                    rejected = {
+                        "error": "delivery_must_be_alone",
+                        "executed": False,
+                        "can_submit": False,
+                        "message": "No tool was executed. Send one complete check alone.",
+                    }
+                    for call in batch:
+                        items.append(
+                            Message("tool", canonical_json(rejected), tool_call_id=call.id)
+                        )
+                    items.append(
+                        Message(
+                            "user",
+                            "Call check_assessment alone with the complete corrected draft. "
+                            "Read the report before confirming. Do not invent evidence.",
+                        )
+                    )
+                record(
+                    service,
+                    job,
+                    "rejected_tool_batch",
+                    {
+                        "tool_names": [call.name for call in batch],
+                        "reason": "delivery_must_be_alone",
+                        "executed": False,
+                        "repairable": repairable,
+                        "counted_tools": len(batch) if repairable else 0,
+                    },
+                    checkpoint("repairing" if repairable else "invalidated"),
+                )
+                if not repairable:
+                    raise ValueError("Não há limite disponível para reparar a entrega não isolada.")
+                continue
+            is_submission = len(batch) == 1 and batch[0].name in {
+                "check_assessment",
+                "submit_assessment",
+            }
+            if (len(batch) > batch_limit and not is_submission) or invocations + len(
+                batch
+            ) > policy.max_tools:
                 raise ValueError(
-                    "A checagem e a entrega devem ser enviadas em respostas separadas."
+                    "O limite de ferramentas foi excedido; nenhuma consulta deste "
+                    "lote foi executada."
                 )
             for call in batch:
                 check_cancelled()

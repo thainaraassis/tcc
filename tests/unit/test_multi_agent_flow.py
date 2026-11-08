@@ -15,6 +15,7 @@ from rob.judgement import multi_agent, multi_agent_session
 from rob.judgement import multi_agent_store as store
 from rob.judgement.config import PromptConfig
 from rob.judgement.input import segment_markdown
+from rob.judgement.multi_agent_confirmation import confirmation_instruction
 from rob.judgement.multi_agent_contracts import ParticipantLimits
 from rob.judgement.multi_agent_review import final_comparison, technical_projection
 from rob.judgement.multi_agent_session import AssessmentGate
@@ -63,7 +64,7 @@ class ScriptedClient:
         is_adjudicator = role == "adjudicator"
         check = "check_adjudication" if is_adjudicator else "check_assessment"
         submit = "submit_adjudication" if is_adjudicator else "submit_assessment"
-        field = "candidate_sha256" if is_adjudicator else "assessment_sha256"
+        field = "confirmation_id"
         answer = self.case["answers"][role]
         value = draft(answer)
         if is_adjudicator:
@@ -82,11 +83,13 @@ class ScriptedClient:
         name = check
         if action == "invalid":
             value = {}
-        elif action in {"submit", "wrong_hash"}:
+        elif action in {"submit", "wrong_hash", "short_hash"}:
             name = submit
             reports = [json.loads(m.content) for m in items if m.role == "tool"]
-            digest = next((r[field] for r in reversed(reports) if r.get("can_submit")), "0" * 64)
-            value = {field: "0" * 64 if action == "wrong_hash" else digest}
+            digest = next((r[field] for r in reversed(reports) if r.get("can_submit")), "0" * 12)
+            value = {field: "0" * 12 if action == "wrong_hash" else digest}
+            if action == "short_hash":
+                value[field] = digest[:-1]
         elif action == "search":
             name, value = "search_article", {"terms": ["random"]}
         elif action == "unknown":
@@ -259,6 +262,32 @@ async def test_repair_rechecks_complete_draft_before_confirmation(flow, role, ac
     assert len(events(case, "budget_repairs")) == sum(
         a in {"invalid", "wrong_hash", "prose"} for a in actions
     )
+
+
+@pytest.mark.parametrize("role", ["reviewer_a", "reviewer_b"])
+async def test_short_confirmation_feedback_reaches_reviewer_without_relaxing_limits(flow, role):
+    case = flow({role: ["check", "short_hash", "check", "submit"]})
+    await multi_agent.evaluate(case["service"], case["id"])
+    assert states(case) == ["completed"] * 3
+    assert len(events(case, "budget_repairs")) == 1
+    attempts = [items for r, items, _ in case["client"].calls if r == role]
+    assert len(attempts) == 4
+    reports = [json.loads(m.content) for m in attempts[2] if m.role == "tool"]
+    rejection = reports[-1]
+    assert rejection["issues"]["invalid_confirmation_format"]
+    assert rejection["issues"]["check_required"] and not rejection["can_submit"]
+    assert "12 caracteres" in rejection["message"]
+    assert "check_assessment novamente" in rejection["message"]
+    assert "copie exatamente" in rejection["message"]
+
+
+async def test_repeated_short_confirmation_still_exhausts_repair_budget(flow):
+    case = flow({"reviewer_b": ["check", "short_hash"] * 3})
+    with pytest.raises(ValueError):
+        await multi_agent.evaluate(case["service"], case["id"])
+    assert states(case) == ["completed", "failed", "skipped"]
+    assert len(events(case, "budget_repairs")) == 2
+    assert case["db"].scalar("SELECT count(*) FROM machine_judgement") == 0
 
 
 @pytest.mark.parametrize("role", store.ROLES)
@@ -478,17 +507,39 @@ async def test_incompatible_frozen_definition_fails_before_dispatch(flow, field)
 
 
 @pytest.mark.parametrize(
-    ("template", "digest"),
+    ("version", "extra"),
     [
-        ("base", "3487f70c50371644d972e77c5f566e5451d17d7aed9846450d3a26f8ca2418fa"),
-        ("structured", "31c80cb6e35bd1b832ab769dff162b307d0142ec7383b399704ddd070182abfa"),
+        ("multi-agent-session-v5-domain-evidence", {}),
+        ("multi-agent-session-v6-source-first", {}),
+        ("multi-agent-session-v7-source-feedback", {}),
+        ("multi-agent-session-v4-confirmation-id", {"adjudicator_presentation": "retired"}),
+        ("multi-agent-session-v4-confirmation-id", {"adjudicator_workflow": "retired"}),
     ],
 )
-def test_reviewer_instructions_are_byte_identical_to_existing_v4(template, digest):
+async def test_retired_configuration_is_not_silently_run_as_control(flow, version, extra):
+    definition = {**multi_agent.build_definition(), **extra, "version": version}
+    case = flow(definition=definition)
+    with pytest.raises(ValueError, match="prepare uma nova execução"):
+        await multi_agent.evaluate(case["service"], case["id"])
+    assert case["client"].calls == []
+    assert states(case) == ["failed", "skipped", "skipped"]
+    assert case["db"].scalar("SELECT count(*) FROM machine_judgement") == 0
+
+
+@pytest.mark.parametrize(
+    ("template", "digest"),
+    [
+        ("base", "42b389fd68dfab17932313be3a946c20d8b216af2f652d8a4b4afb9c48ee2a37"),
+        ("structured", "c3f71824f1e22ad5b7fe0b90d5611561e1d48b77a696056d47284ffba0553f0d"),
+    ],
+)
+def test_reviewer_instructions_only_change_confirmation_contract(template, digest):
     clinical = (PROMPTS / f"{template}.txt").read_text()
     definition = multi_agent.build_definition(clinical)
     assert prompt_hash(instruction(clinical, single_agent=True)) == digest
-    assert definition["reviewer_instruction_sha256"] == digest
+    assert definition["reviewer_instruction"] == confirmation_instruction(
+        instruction(clinical, single_agent=True)
+    )
     assert "check_assessment" not in definition["adjudicator_instruction"]
     assert "submit_assessment" not in definition["adjudicator_instruction"]
 
@@ -518,6 +569,33 @@ def test_technical_projection_is_detached_and_excludes_controller_fields():
     projected["domains"][0]["warnings"].append("changed")
     assert original["domains"][0]["warnings"] == []
     assert set(projected) == {"can_submit", "domains"}
+
+
+@pytest.mark.parametrize(
+    ("submission", "reason"),
+    [
+        ({"assessment_sha256": "0" * 61}, "invalid_confirmation_format"),
+        ({"assessment_sha256": "0" * 64}, "confirmation_hash_mismatch"),
+        ({"assessment_sha256": "0" * 64, "extra": True}, "invalid_confirmation_format"),
+        ("not-json", "invalid_confirmation_format"),
+    ],
+)
+def test_confirmation_feedback_does_not_restore_revoked_candidate(flow, submission, reason):
+    case = flow()
+    gate = AssessmentGate(case["source"], {s.id for s in case["source"].segments})
+    raw = canonical_json(draft(case["answer"]))
+    checked = gate.check(raw, response_index=1)
+    assert checked["can_submit"]
+    answer, report = gate.confirm(canonical_json(submission), response_index=2)
+    assert answer is None and not report["can_submit"]
+    assert report["issues"][reason] and report["issues"]["check_required"]
+    assert "Nenhuma entrega foi aceita" in report["message"]
+    confirmation = canonical_json({"assessment_sha256": checked["assessment_sha256"]})
+    answer, report = gate.confirm(confirmation, response_index=3)
+    assert answer is None and report["issues"]["missing_checked_assessment"]
+    assert gate.check(raw, response_index=4)["can_submit"]
+    answer, report = gate.confirm(confirmation, response_index=5)
+    assert answer is not None and report["can_submit"]
 
 
 @pytest.mark.parametrize("mutation", ["extra", "missing_visual", "duplicate_key", "nan"])

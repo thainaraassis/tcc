@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from rob.judgement import multi_agent_session as session
 from rob.judgement import multi_agent_store as store
 from rob.judgement.contracts import Answer
+from rob.judgement.multi_agent_confirmation import confirmation_instruction, confirmation_tools
 from rob.judgement.multi_agent_contracts import (
     AdjudicationContext,
     MultiAgentCallContext,
@@ -31,7 +32,8 @@ if TYPE_CHECKING:
 
 
 def build_definition(
-    clinical_text: str | None = None, adjudicator_operation: str | None = None
+    clinical_text: str | None = None,
+    adjudicator_operation: str | None = None,
 ) -> dict[str, Any]:
     """Freeze complete instructions and tool contracts before enrolling a job."""
     if clinical_text is None:
@@ -45,8 +47,8 @@ def build_definition(
         )
     if not clinical_text.strip() or not adjudicator_operation.strip():
         raise ValueError("As instruções dos participantes não podem estar vazias.")
-    reviewer = instruction(clinical_text, single_agent=True)
-    adjudicator = (
+    reviewer = confirmation_instruction(instruction(clinical_text, single_agent=True))
+    adjudicator = confirmation_instruction(
         agent_rubric(clinical_text)
         .replace("check_assessment", "check_adjudication")
         .replace("submit_assessment", "submit_adjudication")
@@ -55,15 +57,15 @@ def build_definition(
         + adjudicator_operation
     )
     return {
-        "version": "multi-agent-session-v3",
+        "version": "multi-agent-session-v4-confirmation-id",
         "clinical_prompt": clinical_text,
         "adjudicator_operation": adjudicator_operation,
         "reviewer_instruction": reviewer,
         "adjudicator_instruction": adjudicator,
         "reviewer_instruction_sha256": prompt_hash(reviewer),
         "adjudicator_instruction_sha256": prompt_hash(adjudicator),
-        "reviewer_tools": list(tool_schemas()),
-        "adjudicator_tools": list(adjudication_tool_schemas()),
+        "reviewer_tools": list(confirmation_tools(tool_schemas())),
+        "adjudicator_tools": list(confirmation_tools(adjudication_tool_schemas())),
     }
 
 
@@ -77,7 +79,10 @@ def _definition(database: data.Database, task_id: int) -> dict[str, Any]:
         isinstance(definition.get(k), str) for k in ("clinical_prompt", "adjudicator_operation")
     ):
         raise ValueError("A execução não contém instruções completas dos participantes.")
-    expected = build_definition(definition["clinical_prompt"], definition["adjudicator_operation"])
+    expected = build_definition(
+        definition["clinical_prompt"],
+        definition["adjudicator_operation"],
+    )
     if canonical_json(expected) != canonical_json(definition):
         raise ValueError("As instruções ou ferramentas mudaram; prepare uma nova execução.")
     return definition

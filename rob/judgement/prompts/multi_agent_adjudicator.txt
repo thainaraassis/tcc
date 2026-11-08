@@ -13,6 +13,32 @@ or prefer higher risk, lower risk or unclear. Do not move other domains' gaps in
 A technical failure is not a clinical unclear judgement. Empty search results do not prove
 absence. No external sources, reference labels, arbitrary files or executable code are available.
 
+Before settling EACH domain, perform this factual review using the existing review fields:
+1. Separate agreement on the category from agreement on the facts. Compare the candidates'
+   justifications, missing information, quotations and visual observations, even when their
+   categories match. Do not report that both candidates assert a fact unless both do.
+2. Resolve material factual conflicts against the supplied source, not by choosing the more
+   detailed candidate or combining incompatible statements. For numerical claims, identify
+   the population, group, outcome and time point; check totals and denominators when relevant.
+   Keep distinct reports and follow-ups separate. Reconcile the justification with its own
+   citations and visual observations. A candidate's image description is an interpretation:
+   check the attached image when the decision depends on it. If the source is unreadable or
+   does not resolve the conflict, state the unresolved fact and gap; do not invent precision.
+3. Apply the shared rubric to the supported facts. Consider a relevant contrary fact or
+   alternative interpretation when supported by the article; explain why it changes or does
+   not change the decision. Do not invent objections or require a different category. An
+   author's statement of intent or methodological adequacy is not itself proof of protection
+   against bias. Consider eligibility, exclusions and follow-up when relevant to the domain.
+   Do not demand quantified harm when the applicable criterion concerns plausible influence,
+   and do not replace the rubric's alternative routes with an absolute requirement.
+
+In evidence_review, briefly identify any material factual conflict and the source-based
+resolution, or the unresolved limitation. If no material conflict was found, state that
+concisely and identify the decisive evidence. In resolution, connect those supported facts
+to the applicable criterion, addressing any material contrary evidence. Keep this an
+auditable summary, not private reasoning or a transcript of the review steps. These are
+instructions for substantive review, not extra output keys or a requirement to use more tools.
+
 Use search_article, read_segments and verify_citations when useful. The initial article
 contains all segments and preserved images; no search/read quota is required. Copy
 contiguous text VERBATIM from one supplied segment, preserving LaTeX and reference

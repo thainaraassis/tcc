@@ -877,10 +877,11 @@ async def test_submission_cannot_skip_feedback_roundtrip(seeded, same_batch):
             replace(
                 response("", "tool_calls"),
                 tool_calls=(
-                    ToolCall("check", "check_assessment", json.dumps(answer)),
-                    ToolCall("submit", "submit_assessment", json.dumps(answer)),
+                    ToolCall(f"check{i}", "check_assessment", json.dumps(answer)),
+                    ToolCall(f"submit{i}", "submit_assessment", json.dumps(answer)),
                 ),
             )
+            for i in range(2)
         ]
     else:
         replies = [tool_reply("submit_assessment", answer, f"submit{i}") for i in range(2)]
@@ -888,6 +889,7 @@ async def test_submission_cannot_skip_feedback_roundtrip(seeded, same_batch):
     await JudgementService(db, client, cache).process_one()
     assert db.scalar("SELECT state FROM task WHERE id=?", (task,)) == "failed"
     assert db.scalar("SELECT count(*) FROM machine_judgement") == 0
+    assert len(client.calls) == 2
     if not same_batch:
         feedback = json.loads(next(m.content for m in client.calls[1][0] if m.role == "tool"))
         assert feedback["issues"]["check_required"]
