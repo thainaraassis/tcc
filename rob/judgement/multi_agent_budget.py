@@ -24,6 +24,12 @@ class Allowance:
     exploration_batch: int
 
 
+def delivery_tools(context: MultiAgentCallContext) -> set[str]:
+    if context.role != "adjudicator":
+        return {"check_assessment", "submit_assessment"}
+    return {"check_adjudication", "submit_adjudication"}
+
+
 def active(
     connection: sqlite3.Connection,
     context: MultiAgentCallContext,
@@ -157,11 +163,7 @@ def authorize_call(
     available = allowance(connection, context)
     if available.calls == 0 or available.tools == 0:
         raise ValueError("O limite de chamadas ou ferramentas foi atingido.")
-    delivery = (
-        {"check_adjudication", "submit_adjudication"}
-        if context.role == "adjudicator"
-        else {"check_assessment", "submit_assessment"}
-    )
+    delivery = delivery_tools(context)
     choice = params.tool_choice
     if choice != "required" and not (
         isinstance(choice, dict)
@@ -226,11 +228,7 @@ def consume_tools(
         raise ValueError("Informe as ferramentas que serão tentadas.")
     with database.write() as connection:
         available = allowance(connection, context, response=True)
-        delivery = (
-            {"check_adjudication", "submit_adjudication"}
-            if context.role == "adjudicator"
-            else {"check_assessment", "submit_assessment"}
-        )
+        delivery = delivery_tools(context)
         is_delivery = len(names) == 1 and names[0] in delivery
         if len(names) > available.tools or (
             not is_delivery
@@ -253,14 +251,10 @@ def reject_delivery_batch(
     database: data.Database, context: MultiAgentCallContext, names: list[str]
 ) -> None:
     """Account for a rejected mixed delivery without authorizing any tool execution."""
-    delivery = (
-        {"check_adjudication", "submit_adjudication"}
-        if context.role == "adjudicator"
-        else {"check_assessment", "submit_assessment"}
-    )
-    if len(names) < 2 or not delivery.intersection(names):
-        raise ValueError("O reparo exige um lote com entrega não isolada.")
     with database.write() as connection:
+        delivery = delivery_tools(context)
+        if len(names) < 2 or not delivery.intersection(names):
+            raise ValueError("O reparo exige um lote com entrega não isolada.")
         available = allowance(connection, context, response=True)
         # A fresh check and its later confirmation must still fit after rejection.
         if available.repairs == 0 or available.calls < 2 or len(names) + 2 > available.tools:

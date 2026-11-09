@@ -13,6 +13,7 @@ from rob.judgement import multi_agent_store as store
 from rob.judgement.config import PromptConfig
 from rob.judgement.contracts import Answer
 from rob.judgement.input import ArticleInput
+from rob.judgement.multi_agent_confirmation import ConfirmationGate
 from rob.judgement.multi_agent_contracts import AdjudicationContext, MultiAgentCallContext
 from rob.judgement.multi_agent_review import AdjudicationGate, CheckedAdjudication, _parse
 from rob.judgement.prompt import messages
@@ -70,6 +71,30 @@ class AssessmentGate:
             "message": "Revise a avaliação completa e confirme somente após nova checagem.",
         }
 
+    @staticmethod
+    def invalid_confirmation(reason: str) -> dict[str, Any]:
+        explanations = {
+            "invalid_confirmation_format": (
+                "A confirmação tem formato inválido. Envie somente assessment_sha256, "
+                "com os 64 caracteres do código fornecido pela checagem."
+            ),
+            "confirmation_hash_mismatch": (
+                "O código enviado não corresponde ao da avaliação checada."
+            ),
+            "missing_checked_assessment": "Não há uma avaliação checada liberada para confirmar.",
+        }
+        report = AssessmentGate.invalid()
+        report["issues"][reason] = True
+        report["message"] = (
+            explanations[reason]
+            + " Nenhuma entrega foi aceita; a liberação anterior foi revogada. "
+            "Chame check_assessment novamente com a avaliação completa. "
+            "Se a nova checagem retornar can_submit=true, copie exatamente seu "
+            "assessment_sha256 para submit_assessment em uma resposta posterior. "
+            "Não abrevie, recalcule ou reutilize um código anterior."
+        )
+        return report
+
     def check(self, raw: str, *, response_index: int) -> dict[str, Any]:
         self.invalidate()
         if not self._advance(response_index):
@@ -109,9 +134,11 @@ class AssessmentGate:
                 raise ValueError
             submitted = SubmitAssessment.model_validate(_parse(raw))
         except (ValueError, RecursionError):
-            return None, self.invalid()
-        if candidate is None or submitted.assessment_sha256 != digest:
-            return None, self.invalid()
+            return None, self.invalid_confirmation("invalid_confirmation_format")
+        if candidate is None:
+            return None, self.invalid_confirmation("missing_checked_assessment")
+        if submitted.assessment_sha256 != digest:
+            return None, self.invalid_confirmation("confirmation_hash_mismatch")
         answer, report = check_assessment(self.article, candidate, self.ids)
         if not report["can_submit"] or report["assessment_sha256"] != digest:
             return None, self.invalid()
@@ -186,9 +213,15 @@ async def run(
     if adjudication_input is not None:
         items.append(Message("user", canonical_json({"adjudication_data": adjudication_input})))
     tools = ArticleTools(article, full_markdown=True)
-    reviewer_gate = AssessmentGate(article, tools.available_ids)
+    reviewer_gate = ConfirmationGate(
+        AssessmentGate(article, tools.available_ids), "assessment_sha256", "check_assessment"
+    )
     adjudicator_gate = (
-        AdjudicationGate(article, tools.available_ids, adjudication_context)
+        ConfirmationGate(
+            AdjudicationGate(article, tools.available_ids, adjudication_context),
+            "candidate_sha256",
+            "check_adjudication",
+        )
         if adjudication_context is not None
         else None
     )
@@ -258,7 +291,10 @@ async def run(
                 (submit_name if checked_hash else check_name) if allowance.finalizing else None
             )
             params = parameters(
-                config, schemas, required_tool=required, available_segment_ids=tools.available_ids
+                config,
+                schemas,
+                required_tool=required,
+                available_segment_ids=tools.available_ids,
             )
             with service.db.write() as connection:
                 local = budget._totals(
@@ -282,7 +318,9 @@ async def run(
                                 if allowance.finalizing
                                 else allowance.exploration_batch,
                                 "required_tool": required,
-                                "checked_candidate_sha256": checked_hash,
+                                "confirmation_id": (
+                                    adjudicator_gate or reviewer_gate
+                                ).confirmation_id,
                             }
                         }
                     ),

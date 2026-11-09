@@ -42,7 +42,10 @@ To finish, call submit_assessment alone in a later response with exactly the las
 draft for which can_submit=true, using ONLY {"assessment_sha256": "<hash from report>"}.
 Do not resend assessments or rewrite their contents during submission. The application retrieves the immutable checked candidate and revalidates it before publication.
 Check and submit must never appear in the same response, even as separate tool calls.
-Do not output a free-text final answer. At most two invalid draft/submission/prose responses can be repaired across the
+Any batch containing a check or submission alongside another tool is rejected in full
+and revokes the cleared draft. If limits permit, a repair requires a new check followed
+by confirmation in a later response. Rejected tool attempts consume the existing budget.
+Do not output a free-text final answer. At most two invalid draft/submission/prose/batch responses can be repaired across the
 entire execution, subject to remaining_repairs and the six-call limit. Repair
 opportunities do not grant extra model calls. Fix every issue reported in one
 revision where possible. Describe

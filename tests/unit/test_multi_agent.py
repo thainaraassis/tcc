@@ -453,7 +453,8 @@ def test_provider_schemas_keep_required_domain_keys_and_preserve_single_agent():
     assert schemas["submit_adjudication"]["required"] == ["candidate_sha256"]
     wire = canonical_json(tools)
     for omitted in ("$ref", "$defs", "maxLength", "maxItems", "maximum", "default"):
-        assert omitted not in wire
+        # Descriptions may explain defaults; unsupported schema keys must stay absent.
+        assert f'"{omitted}":' not in wire
     check["properties"]["assessment"]["properties"]["D1"].clear()
     assert canonical_json(tool_schemas()) == snapshot
     assert adjudication_tool_schemas()[3]["function"]["parameters"] != check

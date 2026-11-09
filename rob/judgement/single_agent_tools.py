@@ -105,16 +105,22 @@ DESCRIPTIONS = {
     "search_article": (
         "Search literal words/phrases (OR) in this article. No hits do "
         "not prove absence. Paginate with offset. Cite complete passages supplied "
-        "in the initial input or by read_segments, not search snippets alone."
+        "in the initial input or by read_segments, not search snippets alone. "
+        "terms: 1 to 8 strings, each 1 to 100 characters. "
+        "limit: integer 1 to 10 (default 5). offset: integer 0 to 100000 (default 0)."
     ),
     "read_segments": (
         "Read complete segments with up to two neighbors on each side. "
         "Returns an explicit error above 60000 characters; request fewer "
-        "segments. Tables are never silently cut."
+        "segments. Tables are never silently cut. "
+        "segment_ids: 1 to 8 strings, each 1 to 80 characters. "
+        "neighbors: integer 0 to 2 (default 0)."
     ),
     "verify_citations": (
         "Check quotations in segments supplied initially or by read_segments and attempt PDF "
-        "location. Does NOT assess clinical support."
+        "location. Does NOT assess clinical support. citations: 1 to 12 objects, "
+        "each with segment_id (1 to 80 characters) and quote (1 to 12000 characters). "
+        "Textual verification requires at least 40 normalized characters in each quote."
     ),
 }
 ARGUMENTS: dict[str, type[Arguments]] = {
@@ -259,10 +265,17 @@ class ArticleTools:
             return {"error": "arguments_too_large"}
         try:
             args = ARGUMENTS[name].model_validate_json(raw)
-        except ValidationError:
+        except ValidationError as exc:
+            # Explain the actual local constraint without echoing supplied passages or arguments.
+            errors = exc.errors(include_url=False, include_input=False, include_context=False)
             return {
                 "error": "invalid_arguments",
-                "message": "Confira os campos e limites do schema.",
+                "message": "Corrija os campos indicados e respeite os limites da ferramenta.",
+                "errors": [
+                    {"field": error["loc"], "code": error["type"], "message": error["msg"]}
+                    for error in errors[:8]
+                ],
+                "error_count": len(errors),
             }
         key = canonical_json([name, args.model_dump()])
         if key in self.seen:
