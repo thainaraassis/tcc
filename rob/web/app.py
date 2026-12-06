@@ -14,9 +14,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 
 from rob import data
 from rob.data import Database
@@ -26,9 +26,8 @@ from rob.model.cache import CacheStore
 from rob.model.client import ModelClient, OpenRouterClient
 from rob.storage import PdfStore
 
-WEB_DIR: Final = Path(__file__).parent
-TEMPLATES_DIR: Final = WEB_DIR / "templates"
-STATIC_DIR: Final = WEB_DIR / "static"
+# The React interface, built with `npm run build` inside frontend/.
+FRONTEND_DIR: Final = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 # MinerU is the default extraction backend.
 DEFAULT_EXTRACTOR: Final = EXTRACTOR
@@ -47,6 +46,7 @@ class Settings:
     model: str = "[modelo a definir]"
     openrouter_api_key: str = field(default="", repr=False)
     prompt_config: PromptConfig = field(default_factory=PromptConfig.for_model)
+    frontend_dir: Path = FRONTEND_DIR
 
     def __post_init__(self) -> None:
         if self.extraction_enabled and (self.extractor, self.extractor_version) != (
@@ -109,6 +109,7 @@ def create_app(
         worker = None
         judgement_lock = None
         judgement_worker = None
+        dispatcher = None
         cache = None
         live_client = None
         if resolved.extraction_enabled:
@@ -148,8 +149,15 @@ def create_app(
                 judgement_worker = asyncio.create_task(
                     JudgementService(context.database, client, cache).consume()
                 )
+                from rob.web.dispatch import consume as dispatch
+
+                dispatcher = asyncio.create_task(dispatch(context.database, resolved.prompt_config))
             yield
         finally:
+            if dispatcher:
+                dispatcher.cancel()
+                with suppress(asyncio.CancelledError):
+                    await dispatcher
             if judgement_worker:
                 judgement_worker.cancel()
                 with suppress(asyncio.CancelledError):
@@ -169,13 +177,28 @@ def create_app(
             context.close()
 
     app = FastAPI(title="Avaliação de risco de viés", lifespan=lifespan, docs_url=None)
-    app.state.templates = Jinja2Templates(directory=TEMPLATES_DIR)
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-    from rob.web.routes import router
+    from rob.web.api import router
 
     app.include_router(router)
-    from rob.web.judgement_routes import router as judgement_router
-
-    app.include_router(judgement_router)
+    _serve_interface(app, resolved.frontend_dir)
     return app
+
+
+def _serve_interface(app: FastAPI, directory: Path) -> None:
+    """Hand the built React interface to the browser; it does its own routing."""
+    if (directory / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=directory / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def interface(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404, "Endereço não encontrado.")
+        file = (directory / path).resolve()
+        if path and file.is_file() and file.is_relative_to(directory.resolve()):
+            return FileResponse(file)
+        index = directory / "index.html"
+        if not index.is_file():
+            raise HTTPException(503, "A interface ainda não foi gerada. Rode npm run build.")
+        # Never from the browser's cache: it names the files of the current build.
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})

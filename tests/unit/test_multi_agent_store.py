@@ -221,8 +221,8 @@ def test_migration_preserves_legacy_rows_and_is_repeatable(tmp_path):
         )
         tables = ("run", "task", "single_agent_job", "single_agent_event", "llm_call")
         before = {t: [dict(r) for r in db.query(f"SELECT * FROM {t}")] for t in tables}
-        assert data.migrate(db) == 7
-        assert data.migrate(db) == 7
+        assert data.migrate(db) == 8
+        assert data.migrate(db) == 8
         for table in tables:
             after = [dict(r) for r in db.query(f"SELECT * FROM {table}")]
             if table == "llm_call":

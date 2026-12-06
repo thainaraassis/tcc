@@ -11,6 +11,7 @@ import os
 import shutil
 import sqlite3
 import time
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -55,6 +56,11 @@ def load_inputs(manifest: Path, *, recorded: bool) -> tuple[list[dict], dict[str
     return selected, archives
 
 
+def new_review(client: TestClient) -> str:
+    created = client.post("/api/reviews", json={"name": "Validação da leitura"})
+    return f"/api/reviews/{created.json()['id']}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--inputs", type=Path, required=True)
@@ -93,15 +99,17 @@ def main() -> None:
     if patcher:
         patcher.start()
     try:
-        with TestClient(create_app(Settings.from_environment())) as client:
-            url = client.get("/", follow_redirects=False).headers["location"]
+        # Without a key nothing is analysed: this validates the reading only.
+        settings = replace(Settings.from_environment(), openrouter_api_key="")
+        with TestClient(create_app(settings)) as client:
+            url = new_review(client)
             connection = sqlite3.connect(args.output / "app.sqlite3")
             connection.row_factory = sqlite3.Row
             for item in selected:
                 began = time.monotonic()
                 pdf = Path(item["input"]).read_bytes()
                 response = client.post(
-                    url, files={"files": (item["filename"], pdf, "application/pdf")}
+                    url + "/files", files={"files": (item["filename"], pdf, "application/pdf")}
                 )
                 assert response.status_code == 200
                 while True:
@@ -126,9 +134,9 @@ def main() -> None:
                 results.append(result)
                 save_json(args.output / "validation.json", results)
                 assert row["state"] == "partial", dict(row)
-                article_url = url + f"articles/{row['article_id']}"
+                article_url = url + f"/articles/{row['article_id']}"
                 assert client.get(article_url).status_code == 200
-                assert "Sua decisão" in client.get(article_url).text
+                assert len(client.get(article_url).json()["domains"]) == 7
                 assert client.get(article_url + "/pdf").content == pdf
                 artifact = connection.execute(
                     "SELECT directory FROM extraction_artifact WHERE document_id=?",
@@ -166,15 +174,15 @@ def main() -> None:
                 # Re-upload and a second review reuse the same document and artifacts.
                 assert (
                     client.post(
-                        url, files={"files": ("again.pdf", pdf, "application/pdf")}
+                        url + "/files", files={"files": ("again.pdf", pdf, "application/pdf")}
                     ).status_code
                     == 200
                 )
-                other = client.get("/", follow_redirects=False).headers["location"]
-                assert client.get(other + f"articles/{row['article_id']}/pdf").status_code == 404
+                other = new_review(client)
+                assert client.get(other + f"/articles/{row['article_id']}/pdf").status_code == 404
                 assert (
                     client.post(
-                        other, files={"files": ("again.pdf", pdf, "application/pdf")}
+                        other + "/files", files={"files": ("again.pdf", pdf, "application/pdf")}
                     ).status_code
                     == 200
                 )

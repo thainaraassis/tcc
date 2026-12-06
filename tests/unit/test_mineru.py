@@ -216,21 +216,22 @@ async def test_web_pdf_access_without_extracted_text(tmp_path, package):
     await process_one(db, store, tmp_path / "extractions", RecordedRunner(package))
     other = data.create_review(db)
     db.close()
-    with TestClient(create_app(Settings(data_dir=tmp_path, extraction_enabled=False))) as client:
-        url = f"/r/{review.token}/articles/{article_id}"
-        assert client.get(url).status_code == 200
-        assert "Sua decisão" in client.get(url).text
-        page = client.get(f"/r/{review.token}/")
-        assert "Ver PDF original" in page.text
-        assert url + "/pdf" in page.text
-        assert "Conferir texto" not in page.text
-        assert "&lt;script&gt;" not in page.text
+    settings = Settings(
+        data_dir=tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface"
+    )
+    with TestClient(create_app(settings)) as client:
+        url = f"/api/reviews/{review.token}/articles/{article_id}"
+        shown = client.get(url)
+        assert shown.status_code == 200
+        assert [d["suggestion"] for d in shown.json()["domains"]] == [None] * 7
+        assert shown.headers["content-type"] == "application/json"
         assert client.get(url + "/pdf").content.startswith(b"%PDF")
-        assert "/artifacts/" not in page.text
         assert client.get(url + "/artifacts/result.zip").status_code == 404
         assert client.get(url + "/artifacts/provenance.json").status_code == 404
-        assert client.get(f"/r/{other.token}/articles/{article_id}/pdf").status_code == 404
-        assert client.get("/r/invalid/articles/1/artifacts/result.zip").status_code == 404
+        assert (
+            client.get(f"/api/reviews/{other.token}/articles/{article_id}/pdf").status_code == 404
+        )
+        assert client.get("/api/reviews/invalid/articles/1/artifacts/result.zip").status_code == 404
 
 
 async def test_runner_deadline_logs_and_stops_process(tmp_path, monkeypatch):

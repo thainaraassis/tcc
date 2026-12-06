@@ -81,6 +81,7 @@ class Review:
     token: str
     title: str | None
     created_at: str
+    outcome: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,7 +307,13 @@ def open_database(path: Path, directory: Path = SCHEMA_DIR) -> Database:
 # ---------------------------------------------------------------- reviews
 
 
-def create_review(database: Database, title: str | None = None) -> Review:
+_REVIEW = (
+    "SELECT r.*, COALESCE(o.outcome, '') AS outcome"
+    " FROM review r LEFT JOIN review_outcome o ON o.review_id = r.id"
+)
+
+
+def create_review(database: Database, title: str | None = None, outcome: str = "") -> Review:
     """Open a review. Its token is the only credential there is."""
     token = secrets.token_urlsafe(TOKEN_BYTES)
     created_at = now()
@@ -315,12 +322,38 @@ def create_review(database: Database, title: str | None = None) -> Review:
             "INSERT INTO review (token, title, created_at) VALUES (?, ?, ?)",
             (token, title, created_at),
         )
-    return Review(id=int(cursor.lastrowid or 0), token=token, title=title, created_at=created_at)
+        if outcome:
+            connection.execute(
+                "INSERT INTO review_outcome (review_id, outcome) VALUES (?, ?)",
+                (cursor.lastrowid, outcome),
+            )
+    return Review(
+        id=int(cursor.lastrowid or 0),
+        token=token,
+        title=title,
+        created_at=created_at,
+        outcome=outcome,
+    )
+
+
+def list_reviews(database: Database) -> list[Review]:
+    """Every review, oldest first. The platform runs locally, for one person."""
+    return [_review(row) for row in database.query(f"{_REVIEW} ORDER BY r.id")]
+
+
+def set_review_outcome(database: Database, review_id: int, outcome: str) -> None:
+    """Change what the review assesses. Analyses already made keep their scope."""
+    with database.write() as connection:
+        connection.execute(
+            "INSERT INTO review_outcome (review_id, outcome) VALUES (?, ?)"
+            " ON CONFLICT (review_id) DO UPDATE SET outcome = excluded.outcome",
+            (review_id, outcome),
+        )
 
 
 def find_review_by_token(database: Database, token: str) -> Review | None:
     """The entry point of every request to /r/{token}/…, and the hot path."""
-    row = database.query_one("SELECT * FROM review WHERE token = ?", (token,))
+    row = database.query_one(f"{_REVIEW} WHERE r.token = ?", (token,))
     return None if row is None else _review(row)
 
 
@@ -418,6 +451,23 @@ def mark_opened(database: Database, review_id: int, article_id: int) -> None:
             " WHERE review_id = ? AND article_id = ? AND opened_at IS NULL",
             (now(), review_id, article_id),
         )
+
+
+def remove_review(database: Database, review_id: int) -> None:
+    """Delete a review with its list of articles and the reviewer's decisions.
+
+    Files, extractions and the model's past answers stay: other reviews may share them.
+    """
+    with database.write() as connection:
+        connection.execute(
+            "UPDATE task SET state='cancelled',finished_at=? WHERE review_id=? AND state='pending'",
+            (now(), review_id),
+        )
+        # The task history survives without pointing at a review that is gone.
+        connection.execute("UPDATE task SET review_id=NULL WHERE review_id=?", (review_id,))
+        for table in ("human_decision", "review_article", "review_outcome"):
+            connection.execute(f"DELETE FROM {table} WHERE review_id=?", (review_id,))
+        connection.execute("DELETE FROM review WHERE id=?", (review_id,))
 
 
 def remove_article(database: Database, review_id: int, article_id: int) -> None:
@@ -992,7 +1042,11 @@ def find_domain_agreement(database: Database, run_id: int) -> dict[Domain, float
 
 def _review(row: sqlite3.Row) -> Review:
     return Review(
-        id=row["id"], token=row["token"], title=row["title"], created_at=row["created_at"]
+        id=row["id"],
+        token=row["token"],
+        title=row["title"],
+        created_at=row["created_at"],
+        outcome=row["outcome"],
     )
 
 
