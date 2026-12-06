@@ -580,51 +580,53 @@ async def test_web_review_pdf_access_and_decision_validation(seeded, tmp_path):
     enqueue(db, review.id, article_id, PromptConfig.for_model())
     await DirectService(db, ScriptedClient(), cache).process_one()
     other = data.create_review(db)
-    url = f"/r/{review.token}/articles/{article_id}"
-    with TestClient(create_app(Settings(tmp_path, extraction_enabled=False))) as browser:
+    url = f"/api/reviews/{review.token}/articles/{article_id}"
+    settings = Settings(tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface")
+    with TestClient(create_app(settings)) as browser:
         page = browser.get(url)
         assert page.status_code == 200
-        assert "Sugestão: Risco incerto" in page.text
-        assert "chave do serviço" in page.text
-        assert "Location" not in page.text
-        assert browser.post(url + "/judge").status_code == 409
+        first = page.json()["domains"][0]
+        assert first["suggestion"]["judgement"] == "unclear"
+        assert first["quotes"][0]["located"] and first["quotes"][0]["page"] == 1
+        listed = browser.get(f"/api/reviews/{review.token}").json()
+        assert listed["analysis"] == "off"
+        assert listed["articles"][0]["state"] == "ready"
+        assert listed["articles"][0]["suggestions"] == ["unclear"] * 7
+        decide = url + "/decisions/D1"
+        assert browser.put(decide, json={"judgement": "low"}).status_code == 422
+        saved = browser.put(decide, json={"judgement": "low", "justification": "Minha análise."})
+        assert saved.status_code == 200
         assert (
-            browser.post(
-                url + "/decisions/D1", data={"judgement": "low", "action": "confirm"}
-            ).status_code
-            == 422
-        )
-        assert (
-            browser.post(
-                url + "/decisions/D1",
-                data={"judgement": "low", "action": "confirm", "justification": "Minha análise."},
-            ).status_code
-            == 200
-        )
-        assert (
-            browser.post(
-                url + "/decisions/D1",
-                data={
-                    "judgement": "low",
-                    "action": "confirm",
-                    "justification": "x",
-                    "suggestion_id": 999,
-                },
+            browser.put(
+                decide, json={"judgement": "low", "justification": "x", "suggestion_id": 999}
             ).status_code
             == 409
         )
+        listed = browser.get(f"/api/reviews/{review.token}").json()
+        assert listed["articles"][0]["decisions"] == {
+            "1": {"judgement": "low", "reason": "Minha análise."}
+        }
         evidence_id = db.scalar("SELECT id FROM prompt_evidence LIMIT 1")
         assert browser.get(url + f"/evidence/{evidence_id}.png").content.startswith(b"\x89PNG")
         assert (
             browser.get(
-                f"/r/{other.token}/articles/{article_id}/evidence/{evidence_id}.png"
+                f"/api/reviews/{other.token}/articles/{article_id}/evidence/{evidence_id}.png"
             ).status_code
             == 404
         )
+        decision = data.find_human_decisions(db, review.id, article_id)[Domain.D1]
+        assert decision.justification == "Minha análise." and decision.state == "changed"
         assert (
-            data.find_human_decisions(db, review.id, article_id)[Domain.D1].justification
-            == "Minha análise."
-        )
+            "Sintético.pdf" not in browser.get(f"/api/reviews/{review.token}/results.csv").text
+        ), "only concluded articles reach the spreadsheet"
+        for domain in list(Domain)[1:]:
+            browser.put(
+                url + f"/decisions/{domain}",
+                json={"judgement": "unclear", "justification": "De acordo."},
+            )
+        sheet = browser.get(f"/api/reviews/{review.token}/results.csv").text
+        assert sheet.count("Sintético.pdf") == 7
+        assert "Baixo risco;Minha análise.;Não" in sheet and "De acordo.;Sim" in sheet
 
 
 async def test_adapter_sends_routing_and_preserves_response_metadata():
@@ -677,27 +679,27 @@ async def test_adapter_sends_routing_and_preserves_response_metadata():
         await client.close()
 
 
-def test_web_dispatches_only_on_click_and_worker_publishes(seeded, tmp_path):
+def test_web_starts_the_analysis_once_the_article_is_read(seeded, tmp_path):
     import time
 
-    db, review, article_id, _, _ = seeded
+    db, review, _, _, _ = seeded
+    data.set_review_outcome(db, review.id, "Mortalidade aos 12 meses")
     fake = ScriptedClient()
-    url = f"/r/{review.token}/articles/{article_id}"
-    with TestClient(
-        create_app(Settings(tmp_path, extraction_enabled=False), model_client=fake)
-    ) as browser:
-        assert not fake.calls
-        assert browser.get(url).status_code == 200
-        assert not fake.calls
-        assert browser.post(url + "/judge").status_code == 200
-        deadline = time.monotonic() + 5
+    settings = Settings(tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface")
+    with TestClient(create_app(settings, model_client=fake)) as browser:
+        deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             if db.scalar("SELECT state FROM review_article") == "ready":
                 break
             time.sleep(0.02)
         assert db.scalar("SELECT state FROM review_article") == "ready"
         assert len(fake.calls) == 1
-        assert "Sugestão: Risco incerto" in browser.get(url).text
+        assert db.scalar("SELECT scope FROM prompt_job") == "Mortalidade aos 12 meses"
+        listed = browser.get(f"/api/reviews/{review.token}").json()
+        assert listed["analysis"] == "on"
+        assert listed["articles"][0]["suggestions"] == ["unclear"] * 7
+        time.sleep(1.2)
+        assert len(fake.calls) == 1, "an analysed article is not analysed again"
 
 
 async def test_a_real_label_is_retained_when_citations_are_missing(seeded):
@@ -792,3 +794,22 @@ async def test_transport_handles_http_200_errors_and_missing_usage(payload):
             assert result.cost_usd is None
     finally:
         await client.close()
+
+
+def test_web_shows_a_stuck_analysis_as_a_problem_and_a_running_one_as_progress(seeded, tmp_path):
+    db, review, article_id, _, _ = seeded
+    settings = Settings(tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface")
+    with TestClient(create_app(settings)) as browser:
+        from rob.web import api
+
+        url = f"/api/reviews/{review.token}"
+        assert browser.get(url).json()["articles"][0]["state"] == "analysing"
+        original = api.budget
+        api.budget = lambda _db: {"cap": 15, "charged": 0, "uncertain": 1}
+        try:
+            stuck = browser.get(url).json()["articles"][0]
+            assert (stuck["state"], stuck["failedAt"]) == ("failed", "analysis")
+            enqueue(db, review.id, article_id, PromptConfig.for_model())
+            assert browser.get(url).json()["articles"][0]["state"] == "analysing"
+        finally:
+            api.budget = original

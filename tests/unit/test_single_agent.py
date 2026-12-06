@@ -676,36 +676,20 @@ def test_single_agent_and_prompt_offer_identical_study_input(illustrated):
     assert json.loads(direct[1].content)["images"] == json.loads(single_agent[1].content)["images"]
 
 
-def test_web_keeps_original_prompt_flow_without_strategy_controls(seeded, tmp_path):
+def test_web_analysis_uses_the_direct_prompt_not_the_agent(seeded, tmp_path):
     db, review, article_id, document_id, _ = seeded
     fake = ScriptedClient([response(answer_for(fixture_messages(db, document_id)))])
-    url = f"/r/{review.token}/articles/{article_id}"
-    with TestClient(
-        create_app(Settings(tmp_path, extraction_enabled=False), model_client=fake)
-    ) as browser:
-        page = browser.get(url)
-        for extra in (
-            'name="strategy"',
-            'name="cost_cap_usd"',
-            "Busca e releitura",
-            "Consultando evidências:",
-            "Resultado por busca:",
-            "Interromper análise",
-        ):
-            assert extra not in page.text
-        assert browser.post(url + "/judge", data={"scope": "Desfecho sintético"}).status_code == 200
-        deadline = time.monotonic() + 5
-        while (
-            time.monotonic() < deadline
-            and db.scalar("SELECT state FROM review_article") == "judging"
+    settings = Settings(tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface")
+    with TestClient(create_app(settings, model_client=fake)) as browser:
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and db.scalar("SELECT state FROM review_article") != (
+            "ready"
         ):
             time.sleep(0.02)
         assert db.scalar("SELECT strategy FROM run") == "direct"
         assert db.scalar("SELECT count(*) FROM single_agent_job") == 0
-        page = browser.get(url)
-        assert "Sugestão: Risco incerto" in page.text
-        assert "Selecione" in page.text
-        assert "comprova que ela sustenta" in page.text
+        shown = browser.get(f"/api/reviews/{review.token}/articles/{article_id}").json()
+        assert shown["domains"][0]["suggestion"]["judgement"] == "unclear"
         assert db.scalar("SELECT count(*) FROM human_decision") == 0
 
 

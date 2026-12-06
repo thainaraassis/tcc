@@ -211,15 +211,17 @@ async def test_visual_evidence_is_published_cached_and_displayed_separately(illu
     assert json.loads(evidence_row["evidence_json"])["kind"] == "visual"
     request = db.scalar("SELECT request_json FROM llm_call")
     assert "data:image" not in request and article.images[0].sha256 in request
-    with TestClient(create_app(Settings(data_dir=tmp_path, extraction_enabled=False))) as web:
-        url = f"/r/{review.token}/articles/{article_id}"
-        page = web.get(url)
-        assert "Evidência visual" in page.text and "Observação visual sintética." in page.text
-        assert "não foram interpretadas" not in page.text
+    settings = Settings(
+        data_dir=tmp_path, extraction_enabled=False, frontend_dir=tmp_path / "interface"
+    )
+    with TestClient(create_app(settings)) as web:
+        url = f"/api/reviews/{review.token}/articles/{article_id}"
+        quote = web.get(url).json()["domains"][0]["quotes"][0]
+        assert quote["kind"] == "visual" and quote["text"] == "Observação visual sintética."
         assert web.get(url + f"/evidence/{evidence_row['id']}.png").status_code == 200
         assert (
             web.get(
-                f"/r/invalid/articles/{article_id}/evidence/{evidence_row['id']}.png"
+                f"/api/reviews/invalid/articles/{article_id}/evidence/{evidence_row['id']}.png"
             ).status_code
             == 404
         )
