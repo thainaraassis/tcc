@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Logotipo da plataforma">
+  <rect width="32" height="32" rx="8" fill="#0d6877"/>
+  <path d="M16 8A8 8 0 0 1 16 24Z" fill="#fff"/>
+  <path d="M16 24A8 8 0 0 1 16 8" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="3.2 2.4"/>
+</svg>
