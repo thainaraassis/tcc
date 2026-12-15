@@ -143,6 +143,8 @@ class Parameters:
         }
         if self.price_override is not None:
             result["price_override"] = asdict(self.price_override)
+            if not self.price_override.tiers:
+                result["price_override"].pop("tiers")
         if self.tools:
             result["tools"] = list(self.tools)
         if self.tool_choice is not None:
@@ -278,8 +280,24 @@ class OpenRouterClient:
         except APIStatusError as exc:
             # Only an explicit rate-limit rejection is automatically retryable.
             # Timeouts and server errors may have occurred after billable work.
+            detail = ""
+            body = exc.body
+            if isinstance(body, dict):
+                error = body.get("error", body)
+                metadata = error.get("metadata") if isinstance(error, dict) else None
+                if (
+                    exc.status_code == 404
+                    and isinstance(metadata, dict)
+                    and metadata.get("failed_routing_step") == "Filter by Tool Compatibility"
+                ):
+                    # Explain a known routing failure without echoing arbitrary provider
+                    # text, which may contain request data or credentials.
+                    detail = (
+                        " Nenhuma rota aceita a escolha de ferramentas solicitada;"
+                        " revisar a compatibilidade antes de repetir."
+                    )
             raise ModelError(
-                f"O serviço de análise respondeu com erro HTTP {exc.status_code}.",
+                f"O serviço de análise respondeu com erro HTTP {exc.status_code}.{detail}",
                 retryable=exc.status_code == 429,
                 charge_unknown=exc.status_code >= 500 or exc.status_code == 408,
                 retry_after=_retry_after_seconds(exc.response.headers.get("Retry-After", "0")),

@@ -19,3 +19,52 @@ google/gemini-2.5-flash:
     supported: true
     estimator: gemini_2_5_v1
     tokens_per_image: null
+
+openai/gpt-5.6-luna:
+  profile_version: gpt-5-6-luna-dev-2026-11-07
+  endpoint: openai
+  context_limit: 1050000
+  output_limit: 16384
+  max_tokens: 8192
+  input_price: 0.20
+  output_price: 1.20
+  price_tiers:
+    # Conservative inclusive boundary from OpenRouter endpoint metadata.
+    - min_input_tokens: 272000
+      input_price: 0.40
+      output_price: 1.80
+  temperature: null
+  json_mode: true
+  structured_outputs: true
+  tool_calling: true
+  tool_reasoning_continuity: true
+  reasoning_mode: effort
+  reasoning_tokens: null
+  reasoning_effort: low
+  images:
+    supported: true
+    # Provisional reservation; calibrate against provider usage before expansion.
+    estimator: fixed_v1
+    tokens_per_image: 8192
+
+z-ai/glm-5.3-flash:
+  profile_version: glm-5-3-flash-dev-2026-11-07
+  endpoint: deepinfra
+  context_limit: 1000000
+  output_limit: 16384
+  max_tokens: 8192
+  input_price: 0.15
+  output_price: 0.50
+  temperature: 0.0
+  json_mode: true
+  structured_outputs: true
+  tool_calling: true
+  tool_reasoning_continuity: true
+  reasoning_mode: effort
+  reasoning_tokens: null
+  reasoning_effort: low
+  images:
+    supported: true
+    # Must be calibrated against actual usage before expanding the pilot.
+    estimator: fixed_v1
+    tokens_per_image: 8192
