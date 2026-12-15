@@ -43,7 +43,7 @@ class Settings:
     extractor_version: str = DEFAULT_EXTRACTOR_VERSION
     extraction_enabled: bool = True
     provider: str = "OpenRouter"
-    model: str = "[modelo a definir]"
+    model: str = ""
     openrouter_api_key: str = field(default="", repr=False)
     prompt_config: PromptConfig = field(default_factory=PromptConfig.for_model)
     frontend_dir: Path = FRONTEND_DIR

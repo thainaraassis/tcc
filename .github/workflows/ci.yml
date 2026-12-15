@@ -28,3 +28,26 @@ jobs:
 
       - name: Testes
         run: pytest
+
+  interface:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Estilo e descuidos (eslint)
+        run: npm run lint
+
+      - name: Tipos e compilação
+        run: npm run build

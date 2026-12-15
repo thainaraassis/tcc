@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 606 410" width="606" height="410" role="img" aria-label="Exemplo de figura-resumo de risco de viés: cinco estudos avaliados nos sete domínios" font-family="Helvetica, Arial, sans-serif">
+  <rect width="606" height="410" rx="12" fill="#fff"/>
+  <text x="218.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D1</text>
+  <text x="274.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D2</text>
+  <text x="330.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D3</text>
+  <text x="386.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D4</text>
+  <text x="442.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D5</text>
+  <text x="498.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D6</text>
+  <text x="554.0" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="#1a1a1a">D7</text>
+  <text x="174" y="95.0" text-anchor="end" font-size="20" fill="#1a1a1a">Guo 2022</text>
+  <rect x="190" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="218.0" cy="88.0" r="21" fill="#007f3d"/>
+  <text x="218.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="246" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="274.0" cy="88.0" r="21" fill="#f7cd3a"/>
+  <text x="274.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="302" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="330.0" cy="88.0" r="21" fill="#b7191c"/>
+  <text x="330.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="358" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="386.0" cy="88.0" r="21" fill="#b7191c"/>
+  <text x="386.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="414" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="442.0" cy="88.0" r="21" fill="#f7cd3a"/>
+  <text x="442.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="470" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="498.0" cy="88.0" r="21" fill="#f7cd3a"/>
+  <text x="498.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="526" y="60" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="554.0" cy="88.0" r="21" fill="#007f3d"/>
+  <text x="554.0" y="96.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <text x="174" y="151.0" text-anchor="end" font-size="20" fill="#1a1a1a">Hanson 2016</text>
+  <rect x="190" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="218.0" cy="144.0" r="21" fill="#f7cd3a"/>
+  <text x="218.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="246" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="274.0" cy="144.0" r="21" fill="#f7cd3a"/>
+  <text x="274.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="302" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="330.0" cy="144.0" r="21" fill="#b7191c"/>
+  <text x="330.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="358" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="386.0" cy="144.0" r="21" fill="#b7191c"/>
+  <text x="386.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="414" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="442.0" cy="144.0" r="21" fill="#007f3d"/>
+  <text x="442.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="470" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="498.0" cy="144.0" r="21" fill="#f7cd3a"/>
+  <text x="498.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="526" y="116" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="554.0" cy="144.0" r="21" fill="#f7cd3a"/>
+  <text x="554.0" y="152.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <text x="174" y="207.0" text-anchor="end" font-size="20" fill="#1a1a1a">Marshall 2022</text>
+  <rect x="190" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="218.0" cy="200.0" r="21" fill="#007f3d"/>
+  <text x="218.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="246" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="274.0" cy="200.0" r="21" fill="#007f3d"/>
+  <text x="274.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="302" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="330.0" cy="200.0" r="21" fill="#b7191c"/>
+  <text x="330.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="358" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="386.0" cy="200.0" r="21" fill="#f7cd3a"/>
+  <text x="386.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="414" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="442.0" cy="200.0" r="21" fill="#007f3d"/>
+  <text x="442.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="470" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="498.0" cy="200.0" r="21" fill="#007f3d"/>
+  <text x="498.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="526" y="172" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="554.0" cy="200.0" r="21" fill="#007f3d"/>
+  <text x="554.0" y="208.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <text x="174" y="263.0" text-anchor="end" font-size="20" fill="#1a1a1a">Vila 2002</text>
+  <rect x="190" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="218.0" cy="256.0" r="21" fill="#f7cd3a"/>
+  <text x="218.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="246" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="274.0" cy="256.0" r="21" fill="#f7cd3a"/>
+  <text x="274.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="302" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="330.0" cy="256.0" r="21" fill="#b7191c"/>
+  <text x="330.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="358" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="386.0" cy="256.0" r="21" fill="#f7cd3a"/>
+  <text x="386.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="414" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="442.0" cy="256.0" r="21" fill="#007f3d"/>
+  <text x="442.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <rect x="470" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="498.0" cy="256.0" r="21" fill="#f7cd3a"/>
+  <text x="498.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="526" y="228" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="554.0" cy="256.0" r="21" fill="#007f3d"/>
+  <text x="554.0" y="264.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <text x="174" y="319.0" text-anchor="end" font-size="20" fill="#1a1a1a">Weisman 1983</text>
+  <rect x="190" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="218.0" cy="312.0" r="21" fill="#b7191c"/>
+  <text x="218.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="246" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="274.0" cy="312.0" r="21" fill="#b7191c"/>
+  <text x="274.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="302" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="330.0" cy="312.0" r="21" fill="#b7191c"/>
+  <text x="330.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">−</text>
+  <rect x="358" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="386.0" cy="312.0" r="21" fill="#f7cd3a"/>
+  <text x="386.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="414" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="442.0" cy="312.0" r="21" fill="#f7cd3a"/>
+  <text x="442.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="470" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="498.0" cy="312.0" r="21" fill="#f7cd3a"/>
+  <text x="498.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#1a1a1a">?</text>
+  <rect x="526" y="284" width="56" height="56" fill="none" stroke="#1a1a1a" stroke-width="1.5"/>
+  <circle cx="554.0" cy="312.0" r="21" fill="#007f3d"/>
+  <text x="554.0" y="320.0" text-anchor="middle" font-size="24" font-weight="700" fill="#fff">+</text>
+  <circle cx="201" cy="378" r="11" fill="#007f3d"/>
+  <text x="201" y="383" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">+</text>
+  <text x="220" y="383" font-size="15" fill="#1a1a1a">Baixo risco</text>
+  <circle cx="341" cy="378" r="11" fill="#f7cd3a"/>
+  <text x="341" y="383" text-anchor="middle" font-size="15" font-weight="700" fill="#1a1a1a">?</text>
+  <text x="360" y="383" font-size="15" fill="#1a1a1a">Risco incerto</text>
+  <circle cx="481" cy="378" r="11" fill="#b7191c"/>
+  <text x="481" y="383" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">−</text>
+  <text x="500" y="383" font-size="15" fill="#1a1a1a">Alto risco</text>
+</svg>

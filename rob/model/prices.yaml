@@ -13,10 +13,6 @@
 #     checked_on:             <YYYY-MM-DD, when the figure was read from the
 #                              provider's price page — an unchecked figure in
 #                              the monograph is worse than no figure>
-#
-# Deliberately near-empty: the model for the experiments has not been chosen
-# yet (PROJETO.md), and inventing prices for models we may not use would put
-# unverified numbers where MS-06 reads them. Entries land when the model does.
 
 # Local inference through Ollama. Zero is not an estimate here: there is no
 # per-token charge, which is the whole point of RNF-43 as a fallback.
