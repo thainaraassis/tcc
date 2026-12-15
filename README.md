@@ -111,9 +111,9 @@ Abra `http://127.0.0.1:8000`.
 
 ## Sobre o trabalho
 
-Trabalho de Conclusão de Curso do Bacharelado em Ciência da Computação do Instituto de Matemática
-e Estatística da Universidade de São Paulo (IME-USP).
+Trabalho de Conclusão de Curso do Bacharelado em Ciência da Computação do Instituto de Matemática,
+Estatística e Ciência da Computação da Universidade de São Paulo (IME-USP).
 
 - **Parceria:** grupo de oncologia da Escola Paulista de Medicina (EPM/UNIFESP)
 - **Desenvolvido no** TELUS Digital Research Hub e no grupo
-  [ACS](https://acs.ime.usp.br/) (CIAAM-USP)
+  Agentic Complex Systems (ACS), do CIAAM-USP
