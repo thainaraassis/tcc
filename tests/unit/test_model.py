@@ -451,3 +451,58 @@ async def test_rate_limit_header_is_safe_and_sdk_does_not_retry(header, delay) -
         assert len(calls) == 1
     finally:
         await client.close()
+
+
+@pytest.mark.parametrize("nested", [False, True])
+async def test_tool_routing_rejection_is_actionable_without_echoing_provider_body(nested):
+    calls = []
+    error = {
+        "message": "secret-provider-message",
+        "code": 404,
+        "metadata": {"failed_routing_step": "Filter by Tool Compatibility"},
+    }
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(404, json={"error": error} if nested else error)
+
+    client = OpenRouterClient("fixture-key", prices={})
+    await client.close()
+    client._client = AsyncOpenAI(
+        api_key="fixture-key",
+        base_url="https://test.invalid/v1",
+        max_retries=0,
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    try:
+        with pytest.raises(ModelError, match="Nenhuma rota aceita") as caught:
+            await client.complete(MESSAGES, PARAMS)
+        assert not caught.value.retryable
+        assert not caught.value.charge_unknown
+        assert "secret-provider-message" not in str(caught.value)
+        assert len(calls) == 1
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize(
+    "body", [None, "unstructured", {"error": "unstructured"}, {"error": {"metadata": []}}]
+)
+async def test_unrecognized_http_error_still_uses_safe_generic_message(body):
+    client = OpenRouterClient("fixture-key", prices={})
+    await client.close()
+    client._client = AsyncOpenAI(
+        api_key="fixture-key",
+        base_url="https://test.invalid/v1",
+        max_retries=0,
+        http_client=httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(404, json=body))
+        ),
+    )
+    try:
+        with pytest.raises(ModelError) as caught:
+            await client.complete(MESSAGES, PARAMS)
+        assert str(caught.value) == "O serviço de análise respondeu com erro HTTP 404."
+        assert not caught.value.retryable and not caught.value.charge_unknown
+    finally:
+        await client.close()

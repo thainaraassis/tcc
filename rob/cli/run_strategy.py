@@ -1,9 +1,14 @@
-"""Prepare or explicitly run a judgement through the shared execution service."""
+"""Prepare or explicitly run one judgement strategy through the shared execution service.
+
+The command line names the direct strategy "prompt"; stored runs keep the identifier "direct".
+Choosing multi_agent switches to the development-set options that strategy requires.
+"""
 
 import argparse
 import asyncio
 import json
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -30,9 +35,6 @@ async def run(args: argparse.Namespace) -> int:
     is_single_agent = args.strategy == "single_agent"
     is_multi_agent = args.strategy == "multi_agent"
     policy_file = getattr(args, "multi_agent_policy_file", None)
-    single_policy_file = getattr(args, "single_agent_policy_file", None)
-    if single_policy_file and (not is_single_agent or not args.experiment):
-        raise ValueError("O arquivo de política single agent exige experimento single_agent.")
     adjudicator_file = getattr(args, "adjudicator_prompt_file", None)
     if not is_multi_agent and (policy_file or adjudicator_file):
         raise ValueError("Os arquivos multiagentes exigem --strategy multi_agent.")
@@ -50,21 +52,9 @@ async def run(args: argparse.Namespace) -> int:
     ):
         raise ValueError("--cost-cap-usd deve coincidir com o teto da política multiagente.")
     adjudicator_prompt = adjudicator_file.read_text(encoding="utf-8") if adjudicator_file else None
-    if is_single_agent and args.cost_cap_usd is None and single_policy_file is None:
+    if is_single_agent and args.cost_cap_usd is None:
         raise ValueError("Informe --cost-cap-usd para definir o teto desta execução do agente.")
-    policy = (
-        SingleAgentPolicy.model_validate(_parse(single_policy_file.read_text(encoding="utf-8")))
-        if single_policy_file
-        else SingleAgentPolicy(cost_cap_usd=args.cost_cap_usd)
-        if is_single_agent
-        else None
-    )
-    if (
-        single_policy_file
-        and args.cost_cap_usd is not None
-        and (policy is None or policy.cost_cap_usd != args.cost_cap_usd)
-    ):
-        raise ValueError("--cost-cap-usd deve coincidir com a política single agent JSON.")
+    policy = SingleAgentPolicy(cost_cap_usd=args.cost_cap_usd) if is_single_agent else None
     system_instruction = instruction(prompt_text, single_agent=is_single_agent)
     config = PromptConfig.from_environment()
     params = (
@@ -79,6 +69,8 @@ async def run(args: argparse.Namespace) -> int:
         review = data.find_review_by_token(db, args.review)
         if review is None:
             raise ValueError("Revisão não encontrada.")
+        # Same outcome the platform sends: the one recorded for the review.
+        scope = review.outcome
         if multi_policy:
             prepared = prepare_multi_agent(
                 db,
@@ -89,7 +81,7 @@ async def run(args: argparse.Namespace) -> int:
                 corpus_version=args.corpus_version,
                 prompt_text=prompt_text,
                 adjudicator_prompt=adjudicator_prompt,
-                scope=args.scope,
+                scope=scope,
                 repetition=args.repetition,
             )
             print(
@@ -113,7 +105,7 @@ async def run(args: argparse.Namespace) -> int:
             bound = token_bound(
                 messages(
                     article,
-                    args.scope,
+                    scope,
                     list(Domain),
                     system_instruction=system_instruction,
                 ),
@@ -184,11 +176,11 @@ async def run(args: argparse.Namespace) -> int:
             args.article,
             config,
             prompt_text=prompt_text,
-            scope=args.scope,
+            scope=scope,
             repetition=args.repetition,
             experiment=args.experiment,
             corpus_version=args.corpus_version,
-            strategy=args.strategy,
+            strategy="direct" if args.strategy == "prompt" else args.strategy,
             single_agent_policy=policy,
             multi_agent_policy=multi_policy,
             adjudicator_prompt=adjudicator_prompt,
@@ -218,6 +210,11 @@ async def run(args: argparse.Namespace) -> int:
         db.close()
 
 
+def _cli_strategy(value: str) -> str:
+    """Keep the public name "prompt"; historical aliases still resolve to stored names."""
+    return value if value == "prompt" else canonical_strategy(value)
+
+
 def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Preparar ou executar julgamento RoB 1 por prompt ou agente."
@@ -225,14 +222,14 @@ def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
     parser.add_argument("--env-file", default=".env", help="Arquivo local de configuração.")
     parser.add_argument("--review", required=True, help="Token da revisão, presente na URL.")
     parser.add_argument("--article", required=True, type=int, help="Identificador do artigo.")
-    parser.add_argument("--scope", default="", help="Desfecho e momento, se conhecidos.")
     parser.add_argument(
         "--strategy",
-        type=canonical_strategy,
-        choices=["direct", "single_agent", "multi_agent"]
+        type=_cli_strategy,
+        choices=["prompt", "single_agent", "multi_agent"]
         if experimental
-        else ["direct", "single_agent"],
-        default="direct",
+        else ["prompt", "single_agent"],
+        default="prompt",
+        help="prompt (padrão), single_agent ou multi_agent (experimental, no conjunto dev).",
     )
     parser.add_argument(
         "--cost-cap-usd",
@@ -247,7 +244,6 @@ def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
         corpus_version=None,
         prompt_file=None,
         multi_agent_policy_file=None,
-        single_agent_policy_file=None,
         adjudicator_prompt_file=None,
     )
     if experimental:
@@ -259,11 +255,6 @@ def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
             help="Instruções clínicas experimentais; base comum dos participantes no multiagente.",
         )
         parser.add_argument("--corpus-version", required=True)
-        parser.add_argument(
-            "--single-agent-policy-file",
-            type=Path,
-            help="Política JSON explícita do single agent experimental, incluindo teto financeiro.",
-        )
         parser.add_argument(
             "--multi-agent-policy-file",
             type=Path,
@@ -280,7 +271,15 @@ def argument_parser(*, experimental: bool = False) -> argparse.ArgumentParser:
     return parser
 
 
+def _selects_multi_agent(argv: list[str]) -> bool:
+    """Multi-agent runs need the development-set options, so the choice picks the parser."""
+    probe = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    probe.add_argument("--strategy")
+    return bool(probe.parse_known_args(argv)[0].strategy == "multi_agent")
+
+
 def main(*, experimental: bool = False) -> None:
+    experimental = experimental or _selects_multi_agent(sys.argv[1:])
     parser = argument_parser(experimental=experimental)
     args = parser.parse_args()
     load_dotenv(args.env_file, override=False)

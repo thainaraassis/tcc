@@ -27,17 +27,29 @@ class CostSource(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class PriceTier:
+    """Whole-request rates, inclusive of the input-token threshold."""
+
+    min_input_tokens: int
+    input_usd_per_million: float
+    output_usd_per_million: float
+
+
+@dataclass(frozen=True, slots=True)
 class Price:
     """What one model charges, in US dollars per million tokens."""
 
     input_usd_per_million: float
     output_usd_per_million: float
     context_limit: int
+    tiers: tuple[PriceTier, ...] = ()
 
     def cost(self, input_tokens: int, output_tokens: int) -> float:
-        return (
-            input_tokens * self.input_usd_per_million + output_tokens * self.output_usd_per_million
-        ) / PER_MILLION
+        input_rate, output_rate = self.input_usd_per_million, self.output_usd_per_million
+        for tier in self.tiers:
+            if input_tokens >= tier.min_input_tokens:
+                input_rate, output_rate = tier.input_usd_per_million, tier.output_usd_per_million
+        return (input_tokens * input_rate + output_tokens * output_rate) / PER_MILLION
 
 
 def load_prices(path: Path = PRICES_PATH) -> dict[str, Price]:

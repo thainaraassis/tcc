@@ -10,7 +10,7 @@ from test_multi_agent_budget import NoCache, policy
 from test_multi_agent_flow import ScriptedClient
 from test_multi_agent_store import platform_snapshot
 
-from rob.cli import judge
+from rob.cli import run_strategy
 from rob.domain import Domain
 from rob.judgement import multi_agent_prepare as preparation
 from rob.judgement import multi_agent_store as store
@@ -74,7 +74,7 @@ def prepare(case, **overrides):
 def cli_args(case, tmp_path, *extra):
     path = tmp_path / "policy.json"
     path.write_text(canonical_json(policy().model_dump(mode="json")))
-    return judge.argument_parser(experimental=True).parse_args(
+    return run_strategy.argument_parser(experimental=True).parse_args(
         [
             f"--review={case['review'].token}",
             "--article",
@@ -276,9 +276,11 @@ async def test_cli_dry_run_uses_no_client_key_cache_or_queue(
     monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     for name in ("OpenRouterClient", "CacheStore", "enqueue", "acquire_worker_lock"):
-        monkeypatch.setattr(judge, name, lambda *a, **kw: pytest.fail("Dry run must not dispatch"))
+        monkeypatch.setattr(
+            run_strategy, name, lambda *a, **kw: pytest.fail("Dry run must not dispatch")
+        )
     args = cli_args(case, tmp_path)
-    assert await judge.run(args) == 0
+    assert await run_strategy.run(args) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["estratégia"] == "multi_agent"
     assert report["modo"] == "preparação sem chamada de API"
@@ -309,7 +311,7 @@ async def test_cli_invalid_preparations_do_not_schedule(public_case, tmp_path, m
         with case["db"].write() as connection:
             connection.execute("UPDATE corpus_split SET split='test'")
     with pytest.raises(ValueError):
-        await judge.run(args)
+        await run_strategy.run(args)
     assert case["db"].scalar("SELECT count(*) FROM prompt_job") == 0
 
 
@@ -337,8 +339,8 @@ async def test_cli_execute_dispatches_requested_task_with_simulated_client(
     def factory(*args, **kwargs):
         return client
 
-    monkeypatch.setattr(judge, "OpenRouterClient", factory)
-    assert await judge.run(cli_args(case, tmp_path, "--execute")) == 0
+    monkeypatch.setattr(run_strategy, "OpenRouterClient", factory)
+    assert await run_strategy.run(cli_args(case, tmp_path, "--execute")) == 0
     assert len(client.calls) == 6 and closed == [True]
     assert case["db"].scalar("SELECT state FROM task WHERE id=?", (case["id"],)) == "done"
     assert '"estado": "done"' in capsys.readouterr().out
@@ -348,13 +350,13 @@ async def test_cli_missing_key_does_not_leave_pending_work(public_case, tmp_path
     monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     with pytest.raises(ValueError, match="OPENROUTER_API_KEY"):
-        await judge.run(cli_args(public_case, tmp_path, "--execute"))
+        await run_strategy.run(cli_args(public_case, tmp_path, "--execute"))
     assert public_case["db"].scalar("SELECT count(*) FROM prompt_job") == 0
 
 
 def test_platform_cli_does_not_offer_multi_agent():
     with pytest.raises(SystemExit):
-        judge.argument_parser().parse_args(
+        run_strategy.argument_parser().parse_args(
             ["--review", "synthetic", "--article", "1", "--strategy", "multi_agent"]
         )
 
@@ -431,9 +433,9 @@ async def test_cli_client_setup_failure_does_not_enqueue(public_case, tmp_path, 
     def fail(*args, **kwargs):
         raise RuntimeError("Synthetic setup failure")
 
-    monkeypatch.setattr(judge, "OpenRouterClient", fail)
+    monkeypatch.setattr(run_strategy, "OpenRouterClient", fail)
     with pytest.raises(RuntimeError):
-        await judge.run(cli_args(public_case, tmp_path, "--execute"))
+        await run_strategy.run(cli_args(public_case, tmp_path, "--execute"))
     assert public_case["db"].scalar("SELECT count(*) FROM prompt_job") == 0
 
 
@@ -445,7 +447,7 @@ async def test_cli_unavailable_budget_does_not_create_paid_work(
     monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic")
     monkeypatch.setattr(
-        judge,
+        run_strategy,
         "budget",
         lambda db: {
             "cap": 15.0,
@@ -454,7 +456,7 @@ async def test_cli_unavailable_budget_does_not_create_paid_work(
         },
     )
     with pytest.raises(ValueError, match="saldo insuficiente"):
-        await judge.run(cli_args(case, tmp_path, "--execute"))
+        await run_strategy.run(cli_args(case, tmp_path, "--execute"))
     assert case["db"].scalar("SELECT count(*) FROM prompt_job") == 0
 
 

@@ -328,7 +328,7 @@ async def test_custom_prompt_requires_experimental_dev_run(seeded):
 
 
 def test_normal_cli_has_no_prompt_variant_selection():
-    from rob.cli.judge import argument_parser
+    from rob.cli.run_strategy import argument_parser
 
     parser = argument_parser()
     args = parser.parse_args(["--review", "fixture", "--article", "1"])

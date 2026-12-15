@@ -393,7 +393,7 @@ async def test_schema_5_upgrade_preserves_legacy_single_agent_job(seeded, tmp_pa
 
 
 def test_new_runs_and_cli_use_explicit_single_agent_name(seeded):
-    from rob.cli.judge import argument_parser
+    from rob.cli.run_strategy import argument_parser
 
     db, review, article_id, _, _ = seeded
     task = enqueue(
@@ -694,7 +694,7 @@ def test_web_analysis_uses_the_direct_prompt_not_the_agent(seeded, tmp_path):
 
 
 def test_cli_single_agent_is_explicit_and_dry_by_default():
-    from rob.cli.judge import argument_parser
+    from rob.cli.run_strategy import argument_parser
 
     args = argument_parser().parse_args(
         [
@@ -1059,14 +1059,16 @@ async def test_global_budget_also_applies_to_single_agent(seeded):
 async def test_cli_preparation_does_not_enqueue_or_construct_live_client(
     seeded, tmp_path, monkeypatch, capsys
 ):
-    from rob.cli import judge
+    from rob.cli import run_strategy
 
     db, review, article_id, _, _ = seeded
     monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(
-        judge, "OpenRouterClient", lambda *a, **kw: pytest.fail("No live client in preparation")
+        run_strategy,
+        "OpenRouterClient",
+        lambda *a, **kw: pytest.fail("No live client in preparation"),
     )
-    args = judge.argument_parser().parse_args(
+    args = run_strategy.argument_parser().parse_args(
         [
             "--review",
             review.token,
@@ -1078,7 +1080,7 @@ async def test_cli_preparation_does_not_enqueue_or_construct_live_client(
             "0.2",
         ]
     )
-    assert await judge.run(args) == 0
+    assert await run_strategy.run(args) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["estratégia"] == "single_agent"
     assert report["modo"] == "preparação sem chamada de API"
@@ -1443,49 +1445,3 @@ async def test_explicit_v5_budget_runs_checked_flow_only_in_development(seeded):
     assert len(client.calls) == 2
     assert db.scalar("SELECT count(*) FROM machine_judgement") == 7
     assert json.loads(db.scalar("SELECT policy_json FROM single_agent_job")) == policy.model_dump()
-
-
-@pytest.mark.parametrize("problem", [None, "duplicate", "cost_mismatch", "wrong_strategy"])
-async def test_cli_explicit_single_policy_validated_before_any_dispatch(
-    seeded, tmp_path, monkeypatch, capsys, problem
-):
-    from rob.cli import judge
-
-    db, review, article_id, _, _ = seeded
-    monkeypatch.setenv("ROB_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(judge, "OpenRouterClient", lambda *a, **kw: pytest.fail("No network"))
-    policy = SingleAgentPolicy(
-        version="single-agent-checked-v5", max_input_tokens=1800000, cost_cap_usd=0.3
-    )
-    path = tmp_path / "single-policy.json"
-    path.write_text(policy.model_dump_json())
-    if problem == "duplicate":
-        path.write_text('{"cost_cap_usd":0.3,"cost_cap_usd":0.4}')
-    prompt = tmp_path / "clinical.txt"
-    prompt.write_text("Synthetic instructions.")
-    args = judge.argument_parser(experimental=True).parse_args(
-        [
-            f"--review={review.token}",
-            "--article",
-            str(article_id),
-            "--strategy",
-            "direct" if problem == "wrong_strategy" else "single_agent",
-            "--prompt-file",
-            str(prompt),
-            "--corpus-version",
-            "fixture",
-            "--repetition",
-            "0",
-            "--single-agent-policy-file",
-            str(path),
-        ]
-        + (["--cost-cap-usd", "0.2"] if problem == "cost_mismatch" else [])
-    )
-    if problem:
-        with pytest.raises(ValueError):
-            await judge.run(args)
-    else:
-        assert await judge.run(args) == 0
-        assert json.loads(capsys.readouterr().out)["limites_agente"] == policy.model_dump()
-    assert db.scalar("SELECT count(*) FROM prompt_job") == 0
-    assert db.scalar("SELECT count(*) FROM llm_call") == 0

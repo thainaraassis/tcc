@@ -10,7 +10,7 @@ from pydantic import model_validator
 
 from rob.judgement.contracts import api_response_schema
 from rob.model.client import Parameters
-from rob.model.cost import Price
+from rob.model.cost import Price, PriceTier
 from rob.model.profiles import DEFAULT_MODEL, PROFILES_PATH, ModelProfile, profile_values
 
 
@@ -26,7 +26,15 @@ class PromptConfig(ModelProfile):
 
     @property
     def price(self) -> Price:
-        return Price(self.input_price, self.output_price, self.context_limit)
+        return Price(
+            self.input_price,
+            self.output_price,
+            self.context_limit,
+            tuple(
+                PriceTier(t.min_input_tokens, t.input_price, t.output_price)
+                for t in self.price_tiers
+            ),
+        )
 
     def parameters(self) -> Parameters:
         response_format: dict[str, Any] | None = {"type": "json_object"} if self.json_mode else None
@@ -44,7 +52,14 @@ class PromptConfig(ModelProfile):
                 "only": [self.endpoint],
                 "allow_fallbacks": False,
                 "require_parameters": True,
-                "max_price": {"prompt": self.input_price, "completion": self.output_price},
+                "max_price": {
+                    "prompt": self.price_tiers[-1].input_price
+                    if self.price_tiers
+                    else self.input_price,
+                    "completion": self.price_tiers[-1].output_price
+                    if self.price_tiers
+                    else self.output_price,
+                },
             },
             "plugins": [{"id": "context-compression", "enabled": False}],
         }
@@ -62,7 +77,11 @@ class PromptConfig(ModelProfile):
         )
 
     def snapshot(self) -> dict[str, Any]:
-        return self.model_dump(mode="json")
+        result = self.model_dump(mode="json")
+        # Preserve historical snapshots and cache identities for flat-price profiles.
+        if not self.price_tiers:
+            result.pop("price_tiers")
+        return result
 
     @classmethod
     def restore(cls, raw: str) -> Self:

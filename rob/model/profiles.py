@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 DEFAULT_MODEL = "google/gemini-2.5-flash"
 PROFILES_PATH = Path(__file__).with_name("profiles.yaml")
@@ -29,6 +29,15 @@ class ImagePolicy(BaseModel):
         return self
 
 
+class PriceTierConfig(BaseModel):
+    """Validated whole-request tariff; rates must increase for safe reservations."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid", strict=True, allow_inf_nan=False)
+    min_input_tokens: PositiveInt
+    input_price: NonNegativeFloat
+    output_price: NonNegativeFloat
+
+
 class ModelProfile(BaseModel):
     """Fully resolved settings, persisted with each job instead of a catalog pointer.
 
@@ -45,6 +54,7 @@ class ModelProfile(BaseModel):
     max_tokens: PositiveInt
     input_price: NonNegativeFloat
     output_price: NonNegativeFloat
+    price_tiers: tuple[PriceTierConfig, ...] = ()
     temperature: Annotated[float, Field(ge=0, le=2)] | None
     json_mode: bool
     # Absent in historical snapshots: retain their original JSON-object requests.
@@ -57,8 +67,27 @@ class ModelProfile(BaseModel):
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None
     images: ImagePolicy
 
+    @field_validator("price_tiers", mode="before")
+    @classmethod
+    def parse_price_tiers(cls, value: Any) -> Any:
+        return tuple(value) if isinstance(value, list) else value
+
     @model_validator(mode="after")
     def check_limits(self) -> Self:
+        threshold, input_rate, output_rate = 0, self.input_price, self.output_price
+        for tier in self.price_tiers:
+            if (
+                tier.min_input_tokens <= threshold
+                or tier.min_input_tokens >= self.context_limit
+                or tier.input_price < input_rate
+                or tier.output_price < output_rate
+            ):
+                raise ValueError("As faixas de preço devem ter limites e tarifas crescentes.")
+            threshold, input_rate, output_rate = (
+                tier.min_input_tokens,
+                tier.input_price,
+                tier.output_price,
+            )
         if self.structured_outputs and not self.json_mode:
             raise ValueError("Saída com schema exige json_mode habilitado.")
         if self.max_tokens > self.output_limit or self.max_tokens >= self.context_limit:
