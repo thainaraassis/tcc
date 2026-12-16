@@ -211,15 +211,39 @@
       hyphens: auto;
     }
 
+    /* Closing band: the institutions behind the work. */
     footer {
-      border-top: 1px solid var(--line);
-      padding: 24px 0 40px;
-      font-size: 0.88rem;
-      color: var(--muted);
+      background: var(--accent);
+      padding: 36px 0;
     }
 
-    footer p {
-      margin: 0 0 6px;
+    .logos {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 24px 36px;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .logos li {
+      margin: 0;
+    }
+
+    .logos img {
+      display: block;
+      width: auto;
+      height: 38px;
+    }
+
+    .logos .wide img {
+      height: 17px;
+    }
+
+    .logos .square img {
+      height: 46px;
     }
   </style>
 </head>
@@ -320,15 +344,14 @@
 
   <footer>
     <div class="container">
-      <p>
-        Bacharelado em Ciência da Computação, Instituto de Matemática, Estatística e Ciência da
-        Computação, Universidade de São Paulo.
-      </p>
-      <p>
-        Em parceria com o grupo de oncologia da Escola Paulista de Medicina (EPM/UNIFESP).
-        Desenvolvido no TELUS Digital Research Hub e no grupo Agentic Complex Systems (ACS), do
-        CIAAM-USP.
-      </p>
+      <ul class="logos">
+        <li><img src="docs/img/ime.png" alt="IME-USP" width="424" height="160" /></li>
+        <li><img src="docs/img/usp.png" alt="Universidade de São Paulo" width="394" height="160" /></li>
+        <li><img src="docs/img/unifesp.png" alt="UNIFESP" width="365" height="160" /></li>
+        <li><img src="docs/img/ciaam.png" alt="CIAAM-USP" width="410" height="160" /></li>
+        <li class="wide"><img src="docs/img/telus.png" alt="TELUS Digital" width="979" height="160" /></li>
+        <li class="square"><img src="docs/img/acs.png" alt="Agentic Complex Systems" width="156" height="160" /></li>
+      </ul>
     </div>
   </footer>
 </body>
