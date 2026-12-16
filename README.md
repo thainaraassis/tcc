@@ -13,7 +13,8 @@ para cada um dos sete domínios da ferramenta Cochrane RoB 1.0, uma sugestão de
 justificativa e os trechos do artigo que a sustentam. Porém a decisão final é sempre humana.
 
 ## Página do projeto
-https://thainaraassis.github.io/tcc
+- https://thainaraassis.github.io/tcc
+- https://linux.ime.usp.br/~ithat/mac0500/
 
 ## Para que serve
 
